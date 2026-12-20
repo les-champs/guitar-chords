@@ -143,7 +143,9 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, micOn = false,
           {[a, b].map((it, i) => (
             <div key={it.key} className={`pair-chord${micCounting && heardKey === it.key ? ' heard' : ''}`}>
               <div className="mono pair-name">{pretty(it.name)}</div>
-              <ChordDiagram chord={it.chord} voicing={it.voicing} tuning={STANDARD} lefty={lefty} />
+              <div className="pair-diagram">
+                <ChordDiagram chord={it.chord} voicing={it.voicing} tuning={STANDARD} lefty={lefty} />
+              </div>
               {phase === 'ready' && (
                 <button className="key small" onClick={() => strum(voicingNotes(it.voicing.frets, STANDARD))}>
                   Hear {pretty(it.name)}

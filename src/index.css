@@ -111,8 +111,11 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 .tag { font: 12px var(--mono); padding: 2px 8px; border-radius: 5px; border: 1px solid var(--lcd-faint); color: var(--lcd-dim); }
 .stage-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; min-height: 0; }
-.stage-diagram { display: flex; justify-content: center; min-height: 0; }
 .diagram { height: 100%; max-height: 380px; width: auto; max-width: 100%; overflow: visible; }
+/* Big diagrams fill a box and are pinned inside it (Safari otherwise sizes the svg from its width and spills over the text). */
+.stage-diagram, .pair-diagram { position: relative; min-height: 0; align-self: stretch; }
+.stage-diagram > .diagram, .pair-diagram > .diagram { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; max-width: none; }
+.stage-diagram > .diagram { max-height: 380px; }
 .shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding: 4px; scrollbar-width: thin; scrollbar-color: var(--lcd-faint) transparent; }
 .thumb {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -274,7 +277,8 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .changes { grid-template-rows: auto minmax(0, 1fr) auto; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; min-height: 0; }
 .pair-chord { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; }
-.pair-chord .diagram { flex: 1; min-height: 0; max-height: 400px; }
+.pair-diagram { flex: 1; width: 100%; }
+.pair-diagram > .diagram { max-height: 400px; }
 .pair-name { font-size: 40px; line-height: 1; }
 .pair-arrow { position: absolute; right: -32px; top: 45%; font-size: 26px; color: var(--lcd-dim); }
 .readouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; border-top: 1px dashed var(--lcd-faint); padding-top: 10px; }
@@ -368,6 +372,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 
 @media (max-width: 760px) {
   .review.shown, .intro, .pair { grid-template-columns: minmax(0, 1fr); }
+  .stage-diagram, .pair-diagram { min-height: 300px; }
   .pair-arrow { display: none; }
   .big { font-size: 64px; }
 }
@@ -384,7 +389,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .mic-level span { display: block; height: 100%; background: var(--lcd-dim); transition: width 80ms linear; }
 @keyframes blink { 50% { opacity: 0.3; } }
 .pair-chord.heard .pair-name { color: #fff; text-shadow: 0 0 12px var(--lcd-ink); }
-.pair-chord.heard .diagram { filter: drop-shadow(0 0 10px rgb(166 240 191 / 0.35)); }
+.pair-chord.heard .pair-diagram > .diagram { filter: drop-shadow(0 0 10px rgb(166 240 191 / 0.35)); }
 .big.found { color: #fff; text-shadow: 0 0 22px var(--lcd-ink); }
 .play-results { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; margin-top: 10px; font-size: 14px; }
 .play-results .ok { color: var(--lcd-ink); }
