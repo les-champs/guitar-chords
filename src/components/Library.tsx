@@ -69,7 +69,7 @@ export function Library({ mode, onMode, useful, current, onPick }: Props) {
                   ))}
               </div>
             ))
-          : GROUPS.map((g) => (
+          : GROUPS.filter((g) => QUALITIES.some((q) => q.group === g.id)).map((g) => (
               <div key={g.id} className="list-group">
                 <div className="lbl">{g.label}</div>
                 {QUALITIES.filter((q) => q.group === g.id).map((q) => {

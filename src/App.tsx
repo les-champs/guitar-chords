@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BuilderList, BuilderScreen, BuilderSide } from './components/Builder'
+import { buildInfo, EMPTY_SHAPE, MAX_START, ROWS, shapeFrom } from './lib/builder'
 import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
@@ -21,14 +23,16 @@ import { stepLabel } from './lib/session'
 import { COMMON_KEYS, COMMON_MINOR_KEYS, keyName, numeralsText, progressionById, PROGRESSIONS } from './lib/theory/progressions'
 import { useData, useTodaySession } from './lib/useData'
 import { pick, strum } from './lib/audio/synth'
-import { chordFromId, chordId, chordLongName, chordName, makeChord, type Chord } from './lib/theory/chords'
+import { chordFromId, chordId, chordLongName, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
 import { allChords, usefulChords, voicingsFor } from './lib/theory/library'
 import { STANDARD, TUNINGS, tuningById, tuningLabel } from './lib/theory/tunings'
-import { voicingNotes } from './lib/theory/voicings'
+import { formatFrets, voicingNotes } from './lib/theory/voicings'
 import { useStoredState } from './lib/useStoredState'
+import { addChordType, removeChordType, restoreChordType, useUserChords } from './lib/userChords'
+import { fretWindow } from './lib/display'
 
 /** Where you were: reopening the page puts you straight back here. */
-type View = 'today' | 'library' | 'songs' | 'notebook' | 'stats'
+type View = 'today' | 'library' | 'build' | 'songs' | 'notebook' | 'stats'
 
 interface Place {
   view: View
@@ -41,6 +45,9 @@ interface Place {
   capo: number | null
   /** Notebook: the entry you're looking at. */
   saved: number | null
+  /** Builder: the shape on the diagram ("x32010"), and the first fret the diagram shows. */
+  build: string
+  buildAt: number
 }
 
 interface Settings {
@@ -56,11 +63,12 @@ interface Settings {
   mic: boolean
 }
 
-const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null }
+const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null, build: EMPTY_SHAPE, buildAt: 1 }
 const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false }
 const VIEWS: { id: View; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'library', label: 'Chords' },
+  { id: 'build', label: 'Build' },
   { id: 'songs', label: 'Progressions' },
   { id: 'notebook', label: 'Notebook' },
   { id: 'stats', label: 'Stats' },
@@ -83,6 +91,7 @@ export default function App() {
   const data = useData()
   const notebook = useNotebook()
   const savedItem = notebook?.find((s) => s.id === place.saved) ?? notebook?.[0]
+  const { types: chordTypes, version: userVersion } = useUserChords(notebook)
   const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
   const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
@@ -91,10 +100,10 @@ export default function App() {
   const chord: Chord = chordFromId(place.chord) ?? chordFromId(START.chord)!
   const tuning = tuningById(settings.tuning) ?? STANDARD
   const useful = useMemo(() => usefulChords(), [])
-  const all = useMemo(() => allChords(), [])
+  const all = useMemo(() => allChords(), [userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the name as the library writes it (Bb, G#m), not just the pitch.
   const named = useful.find((c) => c.id === chordId(chord))?.chord ?? chord
-  const voicings = useMemo(() => voicingsFor(chord, tuning), [chord.root, chord.quality.id, tuning]) // eslint-disable-line react-hooks/exhaustive-deps
+  const voicings = useMemo(() => voicingsFor(chord, tuning), [place.chord, chord.quality.id, tuning, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   const shape = Math.min(place.shape, Math.max(0, voicings.length - 1))
   const voicing = voicings[shape]
 
@@ -111,6 +120,45 @@ export default function App() {
   }
 
   const goSaved = (id: number | null) => update({ view: 'notebook', saved: id })
+
+  // ── Builder ──
+  const buildFrets = shapeFrom(place.build, tuning.notes.length)
+  // Which of the names for the notes you picked; back to the first whenever the shape changes.
+  const [pickState, setPickState] = useState({ shape: '', pick: 0 })
+  const buildPick = pickState.shape === place.build ? pickState.pick : 0
+  const build = useMemo(() => buildInfo(buildFrets, tuning, buildPick), [place.build, tuning, buildPick, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setBuild = (frets: number[]) => {
+    // Bring the diagram to the notes when one lands outside it (typed, or clicked on the neck).
+    const fretted = frets.filter((f) => f > 0)
+    const inView = fretted.every((f) => f >= place.buildAt && f < place.buildAt + ROWS)
+    const at = inView ? place.buildAt : Math.min(MAX_START, fretWindow(frets).start)
+    update({ build: formatFrets(frets), buildAt: at })
+  }
+  const buildChordId = build.reading ? chordId(build.reading.chord) : ''
+  const savedBuild = build.reading ? findChord(notebook, buildChordId, buildFrets, tuning.id) : undefined
+  const saveBuild = async () => {
+    if (!build.reading) return
+    if (savedBuild?.id) {
+      const gone = await removeSaved(savedBuild.id)
+      if (gone) showToast(`Removed ${savedTitle(gone)} from your notebook.`, { label: 'Undo', run: () => void restoreSaved(gone) })
+      return
+    }
+    const name = chordName(build.reading.chord)
+    const id = await addSaved({ kind: 'chord', chord: buildChordId, frets: buildFrets, tuning: tuning.id, title: name })
+    showToast(`Saved ${name} to your notebook${build.index < 0 ? ' and its shapes in Chords' : ''}.`, { label: 'Open', run: () => goSaved(id) })
+  }
+  /** Open a chord in Chords at this shape, if it's listed there. */
+  const openShape = (id: string, frets: number[]) => {
+    const c = chordFromId(id)
+    if (!c) return
+    const i = voicingsFor(c, tuning).findIndex((v) => v.frets.join() === frets.join())
+    update({ view: 'library', chord: id, shape: Math.max(0, i) })
+    if (i < 0) showToast("That shape isn't in Chords yet: Save it in the builder to add it.")
+  }
+  const toBuilder = () => {
+    if (!voicing) return
+    update({ view: 'build', build: formatFrets(voicing.frets), buildAt: Math.min(MAX_START, fretWindow(voicing.frets).start) })
+  }
 
   // Save to the notebook, or take back out: the chord shape on screen, or the progression in its key.
   const savedChord = voicing ? findChord(notebook, chordId(chord), voicing.frets, tuning.id) : undefined
@@ -161,6 +209,7 @@ export default function App() {
       else if (k === 't' && view !== 'today') setTuner(true)
       else if (view !== 'library') return
       else if (k === 's') void toggleSave('chord')
+      else if (k === 'b') toBuilder()
       else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
       else if (k === 'a') doStrum('arp')
@@ -179,7 +228,7 @@ export default function App() {
 
   const go = (v: View) => update({ view: v })
   const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'songs progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : 'chords library', run: () => go(v.id) })),
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'songs progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -188,6 +237,7 @@ export default function App() {
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
     { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
+    ...(view === 'library' && voicing ? [{ id: 'to-builder', title: 'Change this shape in the builder', keys: 'B', words: 'build edit make new chord', run: toBuilder }] : []),
     ...(view === 'library' && voicing ? [{ id: 'save-chord', title: savedChord ? 'Remove this shape from my notebook' : 'Save this chord shape to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('chord') }] : []),
     ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('prog') }] : []),
     { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
@@ -202,7 +252,9 @@ export default function App() {
 
   const step = session ? session.steps[session.index] : undefined
   const status =
-    view === 'library'
+    view === 'build'
+      ? `builder · ${build.reading ? chordLongName(build.reading.chord) : build.ident.pcs.length >= 2 ? 'not in the library yet' : 'click the strings'} · ${formatFrets(buildFrets)}`
+      : view === 'library'
       ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
       : view === 'stats'
         ? `${data?.progress.length ?? 0} chords learned · streak ${data?.streak ?? 0}`
@@ -217,7 +269,9 @@ export default function App() {
             : `done for today · streak ${data?.streak ?? 0}`
   const hints =
     view === 'library'
-      ? 'space hear · ←→ shape · ↑↓ chord · S save · T tuner · ⌘K search · ? keys'
+      ? 'space hear · ←→ shape · ↑↓ chord · S save · B build · ⌘K search · ? keys'
+      : view === 'build'
+        ? 'space hear · A one by one · ←→ frets · X clear · S save · O open · I 1 3 5'
       : view === 'songs'
         ? 'space play · ←→ key · ↑↓ tempo · V version · [ ] next · F find · R run · S save'
         : view === 'notebook'
@@ -251,7 +305,19 @@ export default function App() {
             </button>
           ))}
         </div>
-        {view === 'library' ? (
+        {view === 'build' ? (
+          <BuilderList
+            frets={buildFrets}
+            onFrets={setBuild}
+            types={chordTypes}
+            saved={notebook}
+            onOpenType={(id) => update({ view: 'library', mode: 'all', chord: `0:${id}`, shape: 0 })}
+            onRemoveType={async (t) => {
+              const gone = await removeChordType(t.id)
+              if (gone) showToast(`Removed ${t.suffix} from your chords.`, { label: 'Undo', run: () => void restoreChordType(gone) })
+            }}
+          />
+        ) : view === 'library' ? (
           <Library mode={place.mode} onMode={(mode) => update({ mode })} useful={useful} current={named} onPick={goChord} />
         ) : view === 'songs' ? (
           <>
@@ -280,6 +346,27 @@ export default function App() {
           onSave={() => void toggleSave('chord')}
           onStrum={doStrum}
           onPluck={pluckString}
+          onBuild={toBuilder}
+        />
+      )}
+      {view === 'build' && (
+        <BuilderScreen
+          frets={buildFrets}
+          start={place.buildAt}
+          tuning={tuning}
+          info={build}
+          pick={buildPick}
+          lefty={settings.lefty}
+          intervals={settings.intervals}
+          saved={!!savedBuild}
+          onFrets={setBuild}
+          onStart={(buildAt) => update({ buildAt })}
+          onPick={(pick) => setPickState({ shape: place.build, pick })}
+          onToggleIntervals={() => set({ intervals: !settings.intervals })}
+          onSave={() => void saveBuild()}
+          onOpen={() => build.reading && openShape(buildChordId, buildFrets)}
+          onStrum={(how) => strum(voicingNotes(buildFrets, tuning), how)}
+          onNote={(m) => pick(m)}
         />
       )}
       {view === 'today' &&
@@ -325,7 +412,20 @@ export default function App() {
       )}
       {view === 'stats' && <StatsView data={data} />}
 
-      {view === 'library' ? (
+      {view === 'build' ? (
+        <BuilderSide
+          info={build}
+          tuning={tuning}
+          onCreate={async (t) => {
+            const typeId = await addChordType({ suffix: t.suffix, name: t.name, tones: t.tones, minorish: t.minorish, optional: t.optional })
+            const plain = makeChord(t.root, typeId)
+            const c = build.ident.bass != null ? withBass(plain, build.ident.bass) : plain
+            const name = chordName(c)
+            const id = await addSaved({ kind: 'chord', chord: chordId(c), frets: buildFrets, tuning: tuning.id, title: name })
+            showToast(`Added ${name} to your chords and saved this shape.`, { label: 'Open', run: () => goSaved(id) })
+          }}
+        />
+      ) : view === 'library' ? (
         <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
       ) : view === 'songs' ? (
         <ProgressionSide prog={prog} keyPc={progKey} data={data} onPick={goProg} />
@@ -355,7 +455,7 @@ export default function App() {
           onClose={() => setShowSettings(false)}
         />
       )}
-      {tuner && <Tuner tuning={view === 'library' ? tuning : STANDARD} onClose={() => setTuner(false)} />}
+      {tuner && <Tuner tuning={view === 'library' || view === 'build' ? tuning : STANDARD} onClose={() => setTuner(false)} />}
       <Toasts />
     </div>
   )

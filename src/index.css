@@ -547,9 +547,42 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .note-text:focus { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px var(--lamp); }
 .note-actions { display: flex; gap: 6px; align-items: center; }
 .note-palette { margin: 0; font-size: 14px; line-height: 1.7; word-spacing: 4px; }
-/* Five views: two rows of tabs (three, then two), each as wide as its label needs. */
+/* Six views: two rows of three tabs, each as wide as its label needs. */
 .seg.views { display: flex; flex-wrap: wrap; }
-.seg.views button { flex: 1 1 auto; padding: 7px 6px; white-space: nowrap; }
-.seg.views button:nth-child(4) { flex-basis: 40%; }
-.seg.views button:nth-child(5) { flex-basis: 40%; }
+.seg.views button { flex: 1 1 26%; padding: 7px 6px; white-space: nowrap; }
+.seg.views button:nth-child(4) { flex-basis: 34%; }
 .note-stage { grid-template-rows: auto minmax(0, 1fr); }
+
+/* Chord builder */
+.head-right { display: flex; align-items: center; gap: 10px; }
+.dg-cell { fill: transparent; cursor: pointer; }
+.dg-cell:hover { fill: rgb(166 240 191 / 0.08); }
+.fb-cell { fill: transparent; cursor: pointer; }
+.fb-cell:hover { fill: rgb(166 240 191 / 0.1); }
+.build-diagram > .diagram { max-height: 400px; }
+.build-read { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; padding: 4px 2px; }
+.build-notes, .build-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.build-note {
+  display: flex; flex-direction: column; align-items: center; min-width: 50px; padding: 5px 8px;
+  border: 1px solid var(--lcd-faint); border-radius: 8px; background: transparent; color: var(--lcd-ink); cursor: pointer; font-size: 12px;
+}
+.build-note .mono { font-size: 18px; }
+.build-note span:last-child { color: var(--lcd-dim); }
+.build-note.root { border-color: var(--lamp); }
+.build-note.off { opacity: 0.45; border-style: dashed; }
+.build-note:hover { background: #13241b; }
+.build-name { flex-direction: row; padding: 4px 10px; border-color: var(--lcd-faint); font-size: 16px; }
+.build-why { margin: 6px 0 0; }
+.build-fret { min-width: 0; padding: 0 8px; font-size: 14px; }
+.build-type { display: flex; flex-direction: column; gap: 6px; }
+.build-type .note-input { font-size: 18px; letter-spacing: 2px; }
+.build-type-row { display: flex; align-items: center; gap: 4px; }
+.build-type-row .row { flex: 1; min-width: 0; }
+.build-none { padding: 2px 2px 0; }
+.build-strong { color: var(--ink); font: 500 15px var(--mono); }
+.build-own { align-self: flex-start; }
+.build-roots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.build-roots .key { min-width: 44px; font-family: var(--mono); }
+.build-field { display: flex; flex-direction: column; gap: 6px; }
+.build-preview { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+.build-preview-name { font-size: 26px; }

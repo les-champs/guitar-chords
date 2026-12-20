@@ -13,6 +13,8 @@ export interface Voicing {
   barre?: { fret: number; from: number; to: number; finger?: number }
   /** Hand-picked (a standard chord chart shape) rather than worked out by the generator. */
   curated?: boolean
+  /** One you built or saved yourself (kept in your notebook). */
+  mine?: boolean
   /** Lower is easier. */
   difficulty: number
 }

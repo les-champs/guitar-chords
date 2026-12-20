@@ -3,7 +3,7 @@ import { MAJOR_ROOT_NAMES, MINOR_ROOT_NAMES, mod12, parseNote, spell } from './n
 /** One chord tone: semitones above the root, and which scale degree it is (for spelling). */
 export type Tone = [semitones: number, degree: number]
 
-export type Group = 'major' | 'minor' | 'seventh' | 'sus' | 'added' | 'extended' | 'dim-aug' | 'power'
+export type Group = 'major' | 'minor' | 'seventh' | 'sus' | 'added' | 'extended' | 'dim-aug' | 'power' | 'mine'
 
 export interface Quality {
   /** Stable id, used in saved data. */
@@ -20,6 +20,8 @@ export interface Quality {
   aliases?: string[]
   /** Uses minor-style root names (G#m, not Abm). */
   minorish?: boolean
+  /** A chord type you made yourself in the builder. */
+  custom?: boolean
 }
 
 const R: Tone = [0, 1]
@@ -73,9 +75,23 @@ export const GROUPS: { id: Group; label: string }[] = [
   { id: 'extended', label: '9 · 11 · 13' },
   { id: 'dim-aug', label: 'Dim · Aug' },
   { id: 'power', label: 'Power' },
+  { id: 'mine', label: 'Yours' },
 ]
 
+/** How many built-in chord types there are; your own come after them in QUALITIES. */
+const BUILT_IN = QUALITIES.length
 const byId = new Map(QUALITIES.map((q) => [q.id, q]))
+
+/**
+ * Add the chord types you made in the builder (replacing any added before), so every part of the
+ * app can name, read, list and find shapes for them like the built-in ones.
+ */
+export function setCustomQualities(list: Quality[]) {
+  QUALITIES.splice(BUILT_IN, QUALITIES.length - BUILT_IN, ...list.map((q) => ({ ...q, group: 'mine' as const, custom: true })))
+  byId.clear()
+  for (const q of QUALITIES) byId.set(q.id, q)
+  indexSuffixes()
+}
 
 export function quality(id: string): Quality {
   const q = byId.get(id)
@@ -196,12 +212,16 @@ function norm(s: string) {
 }
 
 const suffixIndex = new Map<string, Quality>()
-for (const q of QUALITIES) {
-  for (const s of [q.suffix, q.id, ...(q.aliases ?? [])]) {
-    const k = norm(s)
-    if (!suffixIndex.has(k)) suffixIndex.set(k, q)
+function indexSuffixes() {
+  suffixIndex.clear()
+  for (const q of QUALITIES) {
+    for (const s of [q.suffix, q.id, ...(q.aliases ?? [])]) {
+      const k = norm(s)
+      if (!suffixIndex.has(k)) suffixIndex.set(k, q)
+    }
   }
 }
+indexSuffixes()
 
 export function findQuality(suffix: string): Quality | null {
   const s = norm(suffix.trim())

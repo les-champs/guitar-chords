@@ -84,11 +84,27 @@ export interface Saved {
   createdAt: number
 }
 
+/** A chord type you made in the builder: its name after the root, and its notes as intervals from the root. */
+export interface ChordType {
+  /** "my" + a stamp: saved chords refer to it ("0:mylx3k9"). */
+  id: string
+  /** Written after the root: "add♯11", "(no3)". */
+  suffix: string
+  /** Spoken name: "lydian sparkle". */
+  name: string
+  /** [semitones above the root, scale step] for each note. */
+  tones: [number, number][]
+  minorish?: boolean
+  optional?: number[]
+  createdAt: number
+}
+
 class FretDB extends Dexie {
   progress!: Table<Progress, string>
   attempts!: Table<Attempt, number>
   sessions!: Table<SessionRecord, string>
   saved!: Table<Saved, number>
+  chordTypes!: Table<ChordType, string>
   constructor() {
     super('fret')
     this.version(1).stores({
@@ -97,6 +113,7 @@ class FretDB extends Dexie {
       sessions: 'day',
     })
     this.version(2).stores({ saved: '++id, order' })
+    this.version(3).stores({ chordTypes: 'id' })
   }
 }
 
@@ -151,22 +168,24 @@ export interface Backup {
   sessions: SessionRecord[]
   /** Your notebook (backups made before it existed have none). */
   saved?: Saved[]
+  /** Chord types you made (backups made before the builder have none). */
+  chordTypes?: ChordType[]
 }
 
 export async function exportAll(): Promise<Backup> {
-  const [progress, attempts, sessions, saved] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray(), db.saved.toArray()])
-  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions, saved }
+  const [progress, attempts, sessions, saved, chordTypes] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray(), db.saved.toArray(), db.chordTypes.toArray()])
+  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions, saved, chordTypes }
 }
 
 /**
  * Replace everything with a backup. Dates come back from JSON as text, so turn them into dates again.
- * A backup from before the notebook existed leaves the notebook as it is.
+ * A backup from before the notebook (or the builder) existed leaves those as they are.
  */
 export async function importAll(data: unknown) {
   const b = data as Partial<Backup>
   if (b?.app !== 'fret' || !Array.isArray(b.progress) || !Array.isArray(b.attempts)) throw new Error('This file is not a Fret backup.')
   const progress = b.progress.map((p) => ({ ...p, due: new Date(p.due), last_review: p.last_review ? new Date(p.last_review) : undefined }))
-  await db.transaction('rw', [db.progress, db.attempts, db.sessions, db.saved], async () => {
+  await db.transaction('rw', [db.progress, db.attempts, db.sessions, db.saved, db.chordTypes], async () => {
     await Promise.all([db.progress.clear(), db.attempts.clear(), db.sessions.clear()])
     await db.progress.bulkPut(progress)
     await db.attempts.bulkPut(b.attempts!)
@@ -174,6 +193,10 @@ export async function importAll(data: unknown) {
     if (Array.isArray(b.saved)) {
       await db.saved.clear()
       await db.saved.bulkPut(b.saved)
+    }
+    if (Array.isArray(b.chordTypes)) {
+      await db.chordTypes.clear()
+      await db.chordTypes.bulkPut(b.chordTypes)
     }
   })
 }

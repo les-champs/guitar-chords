@@ -19,6 +19,10 @@ interface Props {
   intervals?: boolean
   /** Leave out the note names under the strings and the root rings (for quizzes). */
   hideNotes?: boolean
+  /** Which frets to draw (the builder moves this itself); otherwise it fits the shape. */
+  frame?: { start: number; rows: number }
+  /** Builder: called with the string and fret clicked (fret 0: above the nut, for open or muted). */
+  onCell?: (string: number, fret: number) => void
 }
 
 const W = 260
@@ -28,9 +32,9 @@ const Y0 = 62
 const ROW = 46
 
 /** A classic vertical chord chart: strings up and down, the nut at the top, dots with finger numbers. */
-export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals, hideNotes }: Props) {
+export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals, hideNotes, frame, onCell }: Props) {
   const { frets, fingers, barre } = voicing
-  const { start, rows } = fretWindow(frets)
+  const { start, rows } = frame ?? fretWindow(frets)
   const n = frets.length
   const x = (s: number) => X0 + (lefty ? n - 1 - s : s) * STEP
   const yMid = (f: number) => Y0 + (f - start + 0.5) * ROW
@@ -52,7 +56,7 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
       {start === 1 ? (
         <line className="dg-nut" x1={X0 - 2} x2={X0 + (n - 1) * STEP + 2} y1={Y0} y2={Y0} />
       ) : (
-        <text className="dg-fretno" x={lefty ? X0 + (n - 1) * STEP + 14 : X0 - 14} y={yMid(start) + 6} textAnchor={lefty ? 'start' : 'end'}>
+        <text className="dg-fretno" x={lefty ? X0 + (n - 1) * STEP + 19 : X0 - 19} y={yMid(start) + 6} textAnchor={lefty ? 'start' : 'end'}>
           {start}
         </text>
       )}
@@ -70,7 +74,7 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
       )}
 
       {/* Barre */}
-      {barre && (
+      {barre && barre.fret >= start && barre.fret < start + rows && (
         <rect
           className="dg-barre"
           x={Math.min(x(barre.from), x(barre.to)) - 15}
@@ -83,7 +87,7 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
 
       {/* Fretted notes */}
       {frets.map((f, s) => {
-        if (f <= 0) return null
+        if (f <= 0 || f < start || f >= start + rows) return null
         const underBarre = barre && f === barre.fret && s >= barre.from && s <= barre.to && fingers[s] === (barre.finger ?? 1)
         const root = nameOf(tuning.notes[s] + f)?.interval === '1'
         return (
@@ -124,6 +128,21 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
             </g>
           )
         })}
+
+      {/* Builder: a click target on every fret of every string, and above the nut */}
+      {onCell &&
+        frets.map((f, s) => (
+          <g key={`c${s}`}>
+            <rect className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 - 40} height={38} onClick={() => onCell(s, 0)}>
+              <title>{f === 0 ? 'Open string: click to mute it' : 'Click for an open string'}</title>
+            </rect>
+            {Array.from({ length: rows }, (_, r) => (
+              <rect key={r} className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 + r * ROW} height={ROW} onClick={() => onCell(s, start + r)}>
+                <title>{f === start + r ? 'Click to take this note off' : `Fret ${start + r}`}</title>
+              </rect>
+            ))}
+          </g>
+        ))}
     </svg>
   )
 }

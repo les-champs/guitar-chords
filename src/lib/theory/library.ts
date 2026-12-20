@@ -51,12 +51,38 @@ for (const e of [...curated, ...slashShapes]) {
   curatedById.set(id, [...(curatedById.get(id) ?? []), e])
 }
 
-/** Every shape for a chord: the hand-picked ones first (standard tuning only), then generated ones. */
+/** Shapes you built or saved, by chord id and tuning id: "9:m7|standard". */
+let userShapes = new Map<string, number[][]>()
+
+/** Tell the library about the shapes in your notebook, so Chords lists the ones it wouldn't find itself. */
+export function setUserShapes(list: { chord: string; tuning: string; frets: number[] }[]) {
+  const next = new Map<string, number[][]>()
+  for (const s of list) {
+    const k = `${s.chord}|${s.tuning}`
+    next.set(k, [...(next.get(k) ?? []), s.frets])
+  }
+  userShapes = next
+}
+
+/** A shape as the library shows it, with fingers worked out (none when no hand could manage it). */
+export function voicingFrom(frets: number[], extra: Partial<Voicing> = {}): Voicing {
+  const hand = assignFingers(frets) ?? { fingers: frets.map(() => 0) }
+  return { frets, ...hand, difficulty: difficulty(frets, hand), ...extra }
+}
+
+/**
+ * Every shape for a chord: the hand-picked ones first (standard tuning only), then generated ones.
+ * Shapes of your own that aren't already listed come last.
+ */
 export function voicingsFor(chord: Chord, tuning: Tuning = STANDARD, limit = 16): Voicing[] {
   const picked = isStandard(tuning) ? (curatedById.get(chordId(chord)) ?? []).map((e) => e.voicing) : []
   const seen = new Set(picked.map((v) => v.frets.join(',')))
   const generated = generateVoicings(chord, tuning, { limit: limit + picked.length }).filter((v) => !seen.has(v.frets.join(',')))
-  return [...picked, ...generated].slice(0, Math.max(limit, picked.length))
+  const base = [...picked, ...generated].slice(0, Math.max(limit, picked.length))
+  for (const v of base) seen.add(v.frets.join(','))
+  // Yours go last, so saving one never moves the shapes you were flicking through.
+  const mine = (userShapes.get(`${chordId(chord)}|${tuning.id}`) ?? []).filter((f) => !seen.has(f.join(','))).map((f) => voicingFrom(f, { mine: true }))
+  return [...base, ...mine]
 }
 
 export const isStandard = (t: Tuning) => t.notes.every((n, i) => n === STANDARD.notes[i])

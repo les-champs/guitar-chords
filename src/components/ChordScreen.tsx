@@ -23,6 +23,8 @@ interface Props {
   onSave: () => void
   onStrum: (how: 'down' | 'up' | 'arp') => void
   onPluck: (string: number, fret?: number) => void
+  /** Bring this shape into the builder to change it. */
+  onBuild: () => void
 }
 
 /** The middle panel: the chord, big, on the green screen, with its other shapes and the whole neck. */
@@ -32,8 +34,13 @@ export function ChordScreen(p: Props) {
     <section className="mod screen" aria-label="Chord">
       <div className="mod-head">
         <span className="lbl">Library</span>
-        <span className="lbl mono">
-          shape {p.shape + 1} of {p.voicings.length}
+        <span className="head-right">
+          <span className="lbl mono">
+            shape {p.shape + 1} of {p.voicings.length}
+          </span>
+          <button className="key small" onClick={p.onBuild} disabled={!v} title="Bring this shape into the builder to change it">
+            Edit in builder <kbd>B</kbd>
+          </button>
         </span>
       </div>
 
@@ -45,7 +52,7 @@ export function ChordScreen(p: Props) {
             {v && (
               <span className="tags">
                 <span className="tag">{shapeTag(v)}</span>
-                <span className="tag">{v.curated ? 'Chart shape' : `Worked out for ${p.tuning.name.toLowerCase()}`}</span>
+                <span className="tag">{v.curated ? 'Chart shape' : v.mine ? 'Your shape' : `Worked out for ${p.tuning.name.toLowerCase()}`}</span>
               </span>
             )}
           </div>

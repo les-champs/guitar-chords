@@ -11,6 +11,8 @@ interface Props {
   /** Also mark every other place on the neck where the chord's notes are. */
   showAll?: boolean
   onPluck?: (string: number, fret: number) => void
+  /** Builder: called with the string and fret clicked anywhere on the neck (0 = the open string). */
+  onFret?: (string: number, fret: number) => void
 }
 
 const FRETS = 15
@@ -26,7 +28,7 @@ const fretX = (f: number) => NUT + ((END - NUT) * (1 - 2 ** (-f / 12))) / (1 - 2
 const midX = (f: number) => (f === 0 ? NUT - 22 : (fretX(f - 1) + fretX(f)) / 2)
 
 /** The whole neck sideways, high string on top (as in tab), with the shape lit up. */
-export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck }: Props) {
+export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck, onFret }: Props) {
   const n = tuning.notes.length
   const H = TOP * 2 + GAP * (n - 1) + 22
   // String 0 (low E) at the bottom.
@@ -84,6 +86,19 @@ export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck }: P
           </g>
         )
       })}
+
+      {onFret &&
+        tuning.notes.flatMap((_, s) =>
+          Array.from({ length: FRETS + 1 }, (_, f) => {
+            const a = flip(f === 0 ? NUT - 44 : fretX(f - 1))
+            const b = flip(f === 0 ? NUT : fretX(f))
+            return (
+              <rect key={`h${s}-${f}`} className="fb-cell" x={Math.min(a, b)} width={Math.abs(b - a)} y={y(s) - GAP / 2} height={GAP} onClick={() => onFret(s, f)}>
+                <title>{voicing.frets[s] === f ? 'Click to take this note off' : f === 0 ? 'Open string' : `Fret ${f}`}</title>
+              </rect>
+            )
+          }),
+        )}
     </svg>
   )
 }
