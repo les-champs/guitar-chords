@@ -4,7 +4,7 @@ import { dayKey, prevDay } from '../lib/day'
 import { pairName, pathItem, PATH_ITEMS } from '../lib/path'
 import { learned } from '../lib/session'
 import { formatDue } from '../lib/srs'
-import { activityByDay, pairHistory, quizHistory } from '../lib/stats'
+import { activityByDay, pairHistory, playHistory, quizHistory } from '../lib/stats'
 import { pretty } from '../lib/theory/notes'
 import type { Data } from '../lib/useData'
 
@@ -48,6 +48,7 @@ export function StatsView({ data }: { data: Data | undefined }) {
     })
     .sort((p, q) => q.best - p.best)
   const quizzes = quizHistory(data.attempts).slice(-12)
+  const plays = playHistory(data.attempts).slice(-12)
   const activity = activityByDay(data.attempts)
   const practiceDays = activity.size
   const top = pairs[0]
@@ -116,6 +117,20 @@ export function StatsView({ data }: { data: Data | undefined }) {
                     <div key={i} className="qbar" title={`${q.day} · ${q.mode === 'sound' ? 'by ear' : 'diagram'} · ${q.pct}%`}>
                       <span className="qbar-fill" style={{ height: `${Math.max(4, q.pct)}%` }} />
                       <span className="qbar-label mono">{q.mode === 'sound' ? 'ear' : 'dia'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {plays.length > 0 && (
+              <div className="stats-block">
+                <h2>Play it: chords found, and seconds to find one</h2>
+                <div className="qbars">
+                  {plays.map((p, i) => (
+                    <div key={i} className="qbar" title={`${p.day} · found ${p.correct} of ${p.total}${p.seconds != null ? ` · ${p.seconds} s each` : ''}`}>
+                      <span className="qbar-fill" style={{ height: `${Math.max(4, (p.correct / p.total) * 100)}%` }} />
+                      <span className="qbar-label mono">{p.seconds != null ? `${p.seconds}s` : '–'}</span>
                     </div>
                   ))}
                 </div>

@@ -11,7 +11,10 @@ npm run dev
 
 Then open the address it prints (http://localhost:5173 or similar).
 
-## What's here (steps 1–2 of the plan)
+## What's here (steps 1–3 of the plan)
+
+- **Mic** (turn on in Settings): **Play it** shows a chord name, you play it, and the mic confirms it and times how fast you found it. In the changes drill the mic can count your changes. Sound is analysed live in the browser, never recorded or sent. The mic tells right chords from wrong ones well but can miss one muted string, so you can always grade yourself.
+- **Tuner** (Tune button, or T): pluck a string to see how far off it is, for whichever tuning you picked (drop D, open G …). Click a string to hear its target note.
 
 - **Today**: a daily session of about 10 minutes, planned for you: chords due for review, a new chord when you're ready for it, a one-minute changes drill, and a name-the-chord quiz (from the diagram, or by ear). Turn it off in Settings for free practice, where you pick the drill.
 - **Learning path**: 46 chords in 8 stages, from Em and Am through barres to jazzier colours. A new chord unlocks when the chords you have are steady and your latest pair reaches its changes-per-minute target.

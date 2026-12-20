@@ -1,4 +1,5 @@
 const KEYS: [string, string][] = [
+  ['In the library', ''],
   ['space or P', 'Hear the chord (down-strum)'],
   ['U', 'Up-strum'],
   ['A', 'Play the strings one by one'],
@@ -6,6 +7,13 @@ const KEYS: [string, string][] = [
   ['↑ ↓', 'Previous / next chord in the list'],
   ['N', 'Show every chord note on the neck'],
   ['I', 'Intervals (1 3 5) instead of note names'],
+  ['T', 'Tuner (library and stats)'],
+  ['In a session', ''],
+  ['space', 'Check, hear, count a change'],
+  ['1 2 3 4', 'Grade a review, or answer a quiz'],
+  ['↵', 'Next step'],
+  ['H · Y · S', 'Play it: show me · I played it · skip'],
+  ['Anywhere', ''],
   ['⌘K or /', 'Search chords and commands'],
   ['?', 'This list'],
 ]
@@ -21,14 +29,20 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <dl className="shortcut-list">
-          {KEYS.map(([k, d]) => (
+          {KEYS.map(([k, d]) =>
+            !d ? (
+              <div key={k} className="shortcut-group lbl">
+                {k}
+              </div>
+            ) : (
             <div key={k}>
               <dt>
                 <kbd>{k}</kbd>
               </dt>
               <dd>{d}</dd>
             </div>
-          ))}
+            ),
+          )}
         </dl>
         <p className="fine">Click any string on the diagram or the neck to hear that note alone.</p>
       </div>

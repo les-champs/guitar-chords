@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { db, exportAll, importAll, introduce, recordChanges, review } from './db'
 import { dayKey, prevDay } from './day'
 import { pairKey, PATH_ITEMS, pathItem } from './path'
-import { canUnlock, nextItem, pickPair, planSession, type Known } from './session'
+import { canUnlock, nextItem, pickPair, planSession, playItems, type Known } from './session'
 import { schedule } from './srs'
 import { formatFrets } from './theory/voicings'
 import { pairBests, streak } from './stats'
@@ -68,6 +68,20 @@ describe('session planner', () => {
     // Pairs never tried count as 0, so one of those comes first.
     expect(best.has(pickPair(items, best, items[3])!)).toBe(false)
   })
+  it('with the mic on, adds Play it, shaky chords first, and quizzes every other day', () => {
+    const k = [known(0), known(1, { lastGrade: 'shaky' }), known(2), known(3)]
+    const even = planSession({ now: NOW, known: k, pairBest: new Map(), introducedToday: 0, mic: true })
+    expect(even.map((s) => s.kind)).toEqual(['changes', 'play'])
+    const odd = planSession({ now: new Date(NOW.getTime() + DAY), known: k, pairBest: new Map(), introducedToday: 0, mic: true })
+    expect(odd.map((s) => s.kind)).toEqual(['changes', 'play', 'quiz'])
+    // Mic off: no Play it.
+    expect(planSession({ now: NOW, known: k, pairBest: new Map(), introducedToday: 0 }).some((s) => s.kind === 'play')).toBe(false)
+    const many = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => known(i, i === 1 ? { lastGrade: 'missed' } : {}))
+    const items = playItems(many, NOW)
+    expect(items).toHaveLength(6)
+    expect(items).toContain(key(1))
+    expect(playItems(many, NOW)).toEqual(items)
+  })
   it('knows what comes next', () => {
     expect(nextItem([known(0), known(1)])?.name).toBe('E')
   })
@@ -125,5 +139,20 @@ describe('database', () => {
     expect(p?.due).toBeInstanceOf(Date)
     expect(pathItem(p!.key)?.name).toBe('Em')
     await expect(importAll({ hello: 1 })).rejects.toThrow('not a Fret backup')
+  })
+})
+
+describe('play it records', () => {
+  it('keeps found, total and the average time', async () => {
+    const { recordPlay } = await import('./db')
+    const { playHistory } = await import('./stats')
+    await db.attempts.clear()
+    await recordPlay(4, 6, 2350, NOW)
+    await recordPlay(6, 6, undefined, NOW)
+    const h = playHistory(await db.attempts.toArray())
+    expect(h).toEqual([
+      { day: dayKey(NOW), correct: 4, total: 6, seconds: 2.4 },
+      { day: dayKey(NOW), correct: 6, total: 6, seconds: null },
+    ])
   })
 })

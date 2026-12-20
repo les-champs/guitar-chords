@@ -316,7 +316,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 
 /* Settings */
 .switch { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
-.switch input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--lamp); }
+.switch input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--lamp); }
 .switch span { display: flex; flex-direction: column; gap: 2px; }
 .switch small, .setting-block small { color: var(--muted); font-size: 13px; }
 .setting-block { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--mod-hi); padding-top: 12px; }
@@ -371,3 +371,38 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
   .pair-arrow { display: none; }
   .big { font-size: 64px; }
 }
+
+/* ── Step 3: mic, tuner, play it ── */
+.tuner-key { margin-left: auto; margin-right: 6px; font-size: 13px; }
+.mic-meter { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); min-height: 22px; }
+.mic-lamp { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #4a4b50; }
+.mic-meter.on .mic-lamp { background: var(--lcd-ink); box-shadow: 0 0 6px var(--lcd-ink); }
+.mic-meter.starting .mic-lamp { background: #f3b33d; animation: blink 1s steps(2) infinite; }
+.mic-meter.error .mic-lamp { background: var(--lamp); }
+.mic-meter.error .mic-text { color: #ffb59c; }
+.mic-level { flex: none; width: 80px; height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.mic-level span { display: block; height: 100%; background: var(--lcd-dim); transition: width 80ms linear; }
+@keyframes blink { 50% { opacity: 0.3; } }
+.pair-chord.heard .pair-name { color: #fff; text-shadow: 0 0 12px var(--lcd-ink); }
+.pair-chord.heard .diagram { filter: drop-shadow(0 0 10px rgb(166 240 191 / 0.35)); }
+.big.found { color: #fff; text-shadow: 0 0 22px var(--lcd-ink); }
+.play-results { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; margin-top: 10px; font-size: 14px; }
+.play-results .ok { color: var(--lcd-ink); }
+.play-results .miss { color: var(--lcd-dim); text-decoration: line-through; }
+.tuner { width: min(560px, 94vw); }
+.tuner-screen { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 16px 14px; }
+.tuner-note { font-size: 64px; line-height: 1; }
+.needle { width: 100%; max-width: 420px; height: auto; margin-top: 8px; }
+.needle .tick { stroke: var(--lcd-faint); stroke-width: 2; }
+.needle .tick.zero { stroke: var(--lcd-dim); }
+.needle .in-zone { fill: #2f5a40; }
+.needle .pointer { stroke: var(--lamp); stroke-width: 3; stroke-linecap: round; transition: all 90ms linear; }
+.needle .pointer.ok { stroke: var(--lcd-ink); }
+.needle .scale { fill: var(--lcd-dim); font: 11px var(--sans); }
+.tuner-cents { font-size: 15px; color: var(--lcd-dim); min-height: 20px; }
+.tuner-advice { margin: 4px 0 0; color: var(--lcd-ink); min-height: 22px; text-align: center; }
+.tuner-advice.ok { color: #fff; text-shadow: 0 0 10px var(--lcd-ink); }
+.tuner-strings { display: flex; flex-wrap: wrap; gap: 8px; }
+.tuner-strings .key { flex: 1; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.tuner-strings .key.near:not(.on) { box-shadow: inset 0 0 0 1px var(--lcd-dim), 0 3px 0 var(--mod-lo); }
+.shortcut-group { grid-column: 1 / -1; margin-top: 8px; }

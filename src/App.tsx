@@ -10,6 +10,7 @@ import { Shortcuts } from './components/Shortcuts'
 import { Side } from './components/Side'
 import { StatsView } from './components/StatsView'
 import { Toasts } from './components/Toasts'
+import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
 import { listOrder, type LibraryMode } from './lib/display'
 import { stepLabel } from './lib/session'
@@ -40,10 +41,12 @@ interface Settings {
   tuning: string
   /** The daily session; off means free practice. */
   daily: boolean
+  /** Use the mic to check what you play (Play it, mic-counted changes). */
+  mic: boolean
 }
 
 const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful' }
-const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true }
+const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false }
 const VIEWS: { id: View; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'library', label: 'Library' },
@@ -63,8 +66,9 @@ export default function App() {
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [tuner, setTuner] = useState(false)
   const data = useData()
-  const session = useTodaySession(settings.daily, data)
+  const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
 
   const chord: Chord = chordFromId(place.chord) ?? chordFromId(START.chord)!
@@ -107,11 +111,12 @@ export default function App() {
         setPalette((p) => !p)
         return
       }
-      if (palette || showSettings || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (palette || showSettings || tuner || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
       if (k === '/') setPalette(true)
       else if (k === '?') setHelp((h) => !h)
       else if (k === 'Escape' && help) setHelp(false)
+      else if (k === 't' && view !== 'today') setTuner(true)
       else if (view !== 'library') return
       else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
@@ -140,6 +145,8 @@ export default function App() {
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
     { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
+    { id: 'tuner', title: 'Tuner', keys: view === 'today' ? undefined : 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
+    { id: 'mic', title: settings.mic ? 'Stop using the mic in sessions' : 'Use the mic to check what I play', words: 'microphone listen play it', run: () => set({ mic: !settings.mic }) },
     { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
     { id: 'backup', title: 'Download a backup', words: 'export save', run: () => void downloadBackup() },
     { id: 'keys', title: 'Keyboard shortcuts', keys: '?', words: 'help', run: () => setHelp(true) },
@@ -156,7 +163,7 @@ export default function App() {
           : step
             ? `next: ${stepLabel(step).what.toLowerCase()} ${stepLabel(step).detail} · streak ${data?.streak ?? 0}`
             : `done for today · streak ${data?.streak ?? 0}`
-  const hints = view === 'library' ? 'space hear · ←→ shape · ↑↓ chord · ⌘K search · ? keys' : '⌘K search · ? keys'
+  const hints = view === 'library' ? 'space hear · ←→ shape · ↑↓ chord · T tuner · ⌘K search · ? keys' : view === 'stats' ? 'T tuner · ⌘K search · ? keys' : '⌘K search · ? keys'
   const overdue = backupReminder(data?.attempts.length ? Math.min(...data.attempts.map((a) => a.at)) : undefined)
 
   return (
@@ -164,6 +171,9 @@ export default function App() {
       <section className="mod left" aria-label="Navigation">
         <div className="mod-head">
           <span className="brand">Fret</span>
+          <button className="key small tuner-key" onClick={() => setTuner(true)} title="Tuner (T)">
+            Tune
+          </button>
           <button className="key small gear" onClick={() => setShowSettings(true)} aria-label={overdue ? 'Settings (backup due)' : 'Settings'}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-.1-1.2 2-1.6-2-3.4-2.4 1a8 8 0 0 0-2-1.2L15 3h-4l-.4 2.6a8 8 0 0 0-2 1.2l-2.5-1-2 3.4 2 1.6a8 8 0 0 0 0 2.4l-2 1.6 2 3.4 2.5-1a8 8 0 0 0 2 1.2L11 21h4l.4-2.6a8 8 0 0 0 2-1.2l2.5 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -205,9 +215,9 @@ export default function App() {
         (!data ? (
           <section className="mod screen" aria-busy="true" />
         ) : !settings.daily ? (
-          <PracticeView data={data} lefty={settings.lefty} />
+          <PracticeView data={data} lefty={settings.lefty} micOn={settings.mic} />
         ) : session ? (
-          <SessionView record={session} data={data} lefty={settings.lefty} onLibrary={() => go('library')} />
+          <SessionView record={session} data={data} lefty={settings.lefty} micOn={settings.mic} onLibrary={() => go('library')} />
         ) : (
           <section className="mod screen" aria-busy="true" />
         ))}
@@ -224,7 +234,18 @@ export default function App() {
 
       {palette && <CommandPalette chords={all} actions={actions} onPick={(c) => update({ chord: chordId(c), shape: 0, view: 'library' })} onClose={() => setPalette(false)} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
-      {showSettings && <SettingsDialog daily={settings.daily} lefty={settings.lefty} onDaily={(daily) => set({ daily })} onLefty={(lefty) => set({ lefty })} onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <SettingsDialog
+          daily={settings.daily}
+          lefty={settings.lefty}
+          mic={settings.mic}
+          onDaily={(daily) => set({ daily })}
+          onLefty={(lefty) => set({ lefty })}
+          onMic={(mic) => set({ mic })}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+      {tuner && <Tuner tuning={view === 'library' ? tuning : STANDARD} onClose={() => setTuner(false)} />}
       <Toasts />
     </div>
   )

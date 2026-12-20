@@ -9,12 +9,14 @@ import { isDueToday, type ReviewGrade } from './srs'
  *   new      the next chord on the path, once you're ready for it
  *   changes  one-minute changes on your slowest pair
  *   quiz     name the chord, from its diagram or its sound
+ *   play     play the chord you're shown; the mic checks it (only with the mic on)
  */
 export type Step =
   | { kind: 'review'; items: string[] }
   | { kind: 'new'; item: string }
   | { kind: 'changes'; pair: string }
   | { kind: 'quiz'; mode: QuizMode; items: string[] }
+  | { kind: 'play'; items: string[] }
 
 /** The parts of a progress record the planner needs. */
 export interface Known {
@@ -31,7 +33,11 @@ export interface PlanInput {
   pairBest: Map<string, number>
   /** How many new chords were started today already. */
   introducedToday: number
+  /** The mic is on: add a Play it test. */
+  mic?: boolean
 }
+
+export const PLAY_COUNT = 6
 
 const MAX_REVIEWS = 8
 
@@ -145,7 +151,10 @@ export function planSession(input: PlanInput): Step[] {
   const pair = pickPair(items, pairBest, newestItem(sim))
   if (pair) steps.push({ kind: 'changes', pair })
 
-  if (items.length >= 3) {
+  const playing = input.mic && items.length >= 2
+  if (playing) steps.push({ kind: 'play', items: playItems(sim, now) })
+  // With the mic on, the name-it quiz comes every other day instead of daily.
+  if (items.length >= 3 && (!playing || now.getDate() % 2 === 1)) {
     // Name-by-sound once you know a handful; until then, from the diagram.
     const mode: QuizMode = items.length >= 5 && now.getDate() % 2 === 0 ? 'sound' : 'diagram'
     steps.push({ kind: 'quiz', mode, items: items.map((i) => i.key) })
@@ -153,11 +162,28 @@ export function planSession(input: PlanInput): Step[] {
   return steps
 }
 
+/** Chords for Play it: shaky ones first, then the ones you started most recently. */
+export function playItems(known: Known[], now: Date): string[] {
+  const order = [...known].sort((a, b) => weak(b) - weak(a) || b.introducedAt - a.introducedAt)
+  const pick = order.slice(0, Math.min(PLAY_COUNT, order.length)).map((k) => k.key)
+  // Then mix them, the same way all day so a reload keeps the order.
+  let seed = now.getFullYear() * 400 + now.getMonth() * 31 + now.getDate()
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31)
+  for (let i = pick.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    ;[pick[i], pick[j]] = [pick[j], pick[i]]
+  }
+  return pick
+}
+
+const weak = (k: Known) => (k.lastGrade === 'missed' ? 2 : k.lastGrade === 'shaky' ? 1 : 0)
+
 /** Rough minutes, to show the session's length. */
 export function stepMinutes(s: Step): number {
   if (s.kind === 'review') return Math.max(1, Math.round(s.items.length * 0.7))
   if (s.kind === 'new') return 3
   if (s.kind === 'changes') return 3
+  if (s.kind === 'play') return 2
   return 2
 }
 
@@ -165,5 +191,6 @@ export function stepLabel(s: Step): { what: string; detail: string } {
   if (s.kind === 'review') return { what: 'Review', detail: s.items.map((k) => pathItem(k)?.name ?? '?').join(' ') }
   if (s.kind === 'new') return { what: 'New chord', detail: pathItem(s.item)?.name ?? '?' }
   if (s.kind === 'changes') return { what: 'Changes', detail: pairName(s.pair) }
+  if (s.kind === 'play') return { what: 'Play it', detail: 'mic check' }
   return { what: 'Name it', detail: s.mode === 'sound' ? 'by ear' : 'from the diagram' }
 }

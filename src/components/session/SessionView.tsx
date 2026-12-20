@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { introduce, recordChanges, recordQuiz, review, type SessionRecord } from '../../lib/db'
+import { introduce, recordChanges, recordPlay, recordQuiz, review, type SessionRecord } from '../../lib/db'
 import { pairKey, pairName, PATH_ITEMS, pathItem } from '../../lib/path'
 import { shuffle as quizShuffle } from '../../lib/quiz'
-import { canUnlock, learned, nextItem, pickPair, stepLabel, type Step } from '../../lib/session'
+import { canUnlock, learned, nextItem, pickPair, playItems, stepLabel, type Step } from '../../lib/session'
 import { pretty } from '../../lib/theory/notes'
 import { advanceSession, setSessionSub, type Data } from '../../lib/useData'
 import { ChangesStep } from './ChangesStep'
 import { NewStep } from './NewStep'
+import { PlayStep } from './PlayStep'
 import { QuizStep } from './QuizStep'
 import { ReviewStep } from './ReviewStep'
 
@@ -15,12 +16,13 @@ interface StepProps {
   sub: number
   data: Data
   lefty: boolean
+  micOn: boolean
   onSub: (sub: number) => void
   onNext: () => void
 }
 
 /** Shows one step and saves what you do in it. */
-function StepView({ step, sub, data, lefty, onSub, onNext }: StepProps) {
+function StepView({ step, sub, data, lefty, micOn, onSub, onNext }: StepProps) {
   if (step.kind === 'review')
     return (
       <ReviewStep
@@ -54,11 +56,13 @@ function StepView({ step, sub, data, lefty, onSub, onNext }: StepProps) {
         best={data.pairBest.get(step.pair) ?? 0}
         target={u.pair === step.pair ? u.target : undefined}
         lefty={lefty}
-        onResult={(count, bpm) => void recordChanges(step.pair, count, bpm)}
+        micOn={micOn}
+        onResult={(count, bpm, mic) => void recordChanges(step.pair, count, bpm, mic)}
         onNext={onNext}
       />
     )
   }
+  if (step.kind === 'play') return <PlayStep items={step.items} lefty={lefty} onDone={(c, t, ms) => void recordPlay(c, t, ms)} onNext={onNext} />
   return <QuizStep mode={step.mode} items={step.items} lefty={lefty} onDone={(c, t) => void recordQuiz(step.mode, c, t)} onNext={onNext} />
 }
 
@@ -66,15 +70,16 @@ interface SessionProps {
   record: SessionRecord
   data: Data
   lefty: boolean
+  micOn: boolean
   onLibrary: () => void
 }
 
 /** Today's session, one step at a time; a summary when it's done. */
-export function SessionView({ record, data, lefty, onLibrary }: SessionProps) {
+export function SessionView({ record, data, lefty, micOn, onLibrary }: SessionProps) {
   const [extra, setExtra] = useState(false)
   const step = record.steps[record.index]
   if (!step) {
-    if (extra) return <PracticeView data={data} lefty={lefty} onBack={() => setExtra(false)} />
+    if (extra) return <PracticeView data={data} lefty={lefty} micOn={micOn} onBack={() => setExtra(false)} />
     return <DoneView record={record} data={data} onPractice={() => setExtra(true)} onLibrary={onLibrary} />
   }
   return (
@@ -91,6 +96,7 @@ export function SessionView({ record, data, lefty, onLibrary }: SessionProps) {
         sub={record.sub}
         data={data}
         lefty={lefty}
+        micOn={micOn}
         onSub={(s) => void setSessionSub(record.day, s)}
         onNext={() => void advanceSession(record.day)}
       />
@@ -130,7 +136,7 @@ function DoneView({ record, data, onPractice, onLibrary }: { record: SessionReco
 type Drill = { step: Step; sub: number } | null
 
 /** Free practice: pick any drill. Results still count toward your progress. */
-export function PracticeView({ data, lefty, onBack }: { data: Data; lefty: boolean; onBack?: () => void }) {
+export function PracticeView({ data, lefty, micOn, onBack }: { data: Data; lefty: boolean; micOn: boolean; onBack?: () => void }) {
   const items = learned(data.progress)
   const keys = items.map((i) => i.key)
   const next = nextItem(data.progress)
@@ -157,6 +163,7 @@ export function PracticeView({ data, lefty, onBack }: { data: Data; lefty: boole
           sub={drill.sub}
           data={data}
           lefty={lefty}
+          micOn={micOn}
           onSub={(sub) => setDrill({ ...drill, sub })}
           onNext={() => setDrill(null)}
         />
@@ -174,6 +181,11 @@ export function PracticeView({ data, lefty, onBack }: { data: Data; lefty: boole
       title: 'Name it from the diagram',
       sub: 'Six questions',
       run: items.length >= 2 ? () => setDrill({ step: { kind: 'quiz', mode: 'diagram', items: keys }, sub: 0 }) : undefined,
+    },
+    {
+      title: 'Play it',
+      sub: 'Play the chord you see; the mic checks it',
+      run: items.length >= 2 ? () => setDrill({ step: { kind: 'play', items: playItems(data.progress, new Date()) }, sub: 0 }) : undefined,
     },
     {
       title: 'Name it by ear',

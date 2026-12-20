@@ -40,6 +40,14 @@ export function quizHistory(attempts: Attempt[]): { day: string; pct: number; mo
     .map((a) => ({ day: a.day, pct: Math.round(((a.correct ?? 0) / a.total!) * 100), mode: a.mode ?? 'diagram' }))
 }
 
+/** Play it results: chords found out of total, and the average seconds to find one. */
+export function playHistory(attempts: Attempt[]): { day: string; correct: number; total: number; seconds: number | null }[] {
+  return attempts
+    .filter((a) => a.kind === 'play' && a.total)
+    .sort((a, b) => a.at - b.at)
+    .map((a) => ({ day: a.day, correct: a.correct ?? 0, total: a.total!, seconds: a.ms != null ? Math.round(a.ms / 100) / 10 : null }))
+}
+
 /** How many things you did on each day: for the practice calendar. */
 export function activityByDay(attempts: Attempt[]): Map<string, number> {
   const out = new Map<string, number>()

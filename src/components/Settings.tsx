@@ -6,13 +6,15 @@ import { replanToday } from '../lib/useData'
 interface Props {
   daily: boolean
   lefty: boolean
+  mic: boolean
   onDaily: (on: boolean) => void
   onLefty: (on: boolean) => void
+  onMic: (on: boolean) => void
   onClose: () => void
 }
 
 /** Settings: daily session on/off, left-handed diagrams, and backups. */
-export function Settings({ daily, lefty, onDaily, onLefty, onClose }: Props) {
+export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }: Props) {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [backedUp, setBackedUp] = useState(lastBackup())
   const file = useRef<HTMLInputElement>(null)
@@ -35,6 +37,13 @@ export function Settings({ daily, lefty, onDaily, onLefty, onClose }: Props) {
           <span>
             <b>Daily session</b>
             <small>A ready-made plan each day. Off: free practice, you pick the drills.</small>
+          </span>
+        </label>
+        <label className="switch">
+          <input type="checkbox" checked={mic} onChange={(e) => onMic(e.target.checked)} />
+          <span>
+            <b>Use the mic</b>
+            <small>Adds Play it to your sessions (play the chord, the mic checks it) and lets the mic count chord changes. Sound is analysed live in this browser and never recorded or sent. Takes effect from the next session; “Plan today’s session again” below adds it today.</small>
           </span>
         </label>
         <label className="switch">

@@ -23,7 +23,7 @@ export interface Attempt {
   id?: number
   at: number
   day: string
-  kind: 'new' | 'review' | 'changes' | 'quiz'
+  kind: 'new' | 'review' | 'changes' | 'quiz' | 'play'
   item?: string
   pair?: string
   grade?: ReviewGrade
@@ -34,6 +34,10 @@ export interface Attempt {
   correct?: number
   total?: number
   mode?: QuizMode
+  /** Play it: average time to find each chord the mic heard, in ms. */
+  ms?: number
+  /** Changes: counted by the mic rather than by tapping. */
+  mic?: boolean
 }
 
 /** Today's planned session and how far through it you are. */
@@ -86,8 +90,13 @@ export async function review(key: string, grade: ReviewGrade, now = new Date()) 
   })
 }
 
-export async function recordChanges(pair: string, count: number, bpm?: number, now = new Date()) {
-  await db.attempts.add({ at: now.getTime(), day: dayKey(now), kind: 'changes', pair, count, bpm })
+export async function recordChanges(pair: string, count: number, bpm?: number, mic?: boolean, now = new Date()) {
+  await db.attempts.add({ at: now.getTime(), day: dayKey(now), kind: 'changes', pair, count, bpm, ...(mic ? { mic } : {}) })
+}
+
+/** Play it: how many chords you found, out of how many, and how fast on average. */
+export async function recordPlay(correct: number, total: number, ms: number | undefined, now = new Date()) {
+  await db.attempts.add({ at: now.getTime(), day: dayKey(now), kind: 'play', correct, total, ...(ms != null ? { ms } : {}) })
 }
 
 export async function recordQuiz(mode: QuizMode, correct: number, total: number, now = new Date()) {

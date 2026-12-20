@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { changeCounter, heardAs } from '../../lib/audio/chroma'
+import { hear } from '../../lib/audio/mic'
 import { startMetronome, type Metronome } from '../../lib/audio/metronome'
 import { strum } from '../../lib/audio/synth'
 import { pairItems } from '../../lib/path'
@@ -6,8 +8,10 @@ import { pretty } from '../../lib/theory/notes'
 import { STANDARD } from '../../lib/theory/tunings'
 import { voicingNotes } from '../../lib/theory/voicings'
 import { useKeys } from '../../lib/useKeys'
+import { useMic } from '../../lib/useMic'
 import { useStoredState } from '../../lib/useStoredState'
 import { ChordDiagram } from '../ChordDiagram'
+import { MicMeter } from '../MicMeter'
 
 interface Props {
   pair: string
@@ -15,7 +19,9 @@ interface Props {
   /** The speed that unlocks the next chord, when this pair is the one that gates it. */
   target?: number
   lefty: boolean
-  onResult: (count: number, bpm?: number) => void
+  /** The mic setting is on: offer to let the mic count. */
+  micOn?: boolean
+  onResult: (count: number, bpm?: number, mic?: boolean) => void
   onNext: () => void
 }
 
@@ -27,7 +33,7 @@ type Phase = 'ready' | 'countdown' | 'running' | 'done'
  * One-minute changes: switch between two chords for a minute, counting each
  * clean change (press space or the big button as you land it). Optional click.
  */
-export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNext }: Props) {
+export function ChangesStep({ pair, best: bestNow, target, lefty, micOn = false, onResult, onNext }: Props) {
   const items = pairItems(pair)
   // Your best before this visit, so a new record shows as one even after it's saved.
   const [best, setBest] = useState(bestNow)
@@ -41,6 +47,25 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
   const metro = useRef<Metronome | null>(null)
   const counted = useRef(0)
   const endAt = useRef(0)
+  const [micCount, setMicCount] = useStoredState('changes-mic', true)
+  const listening = micOn && micCount
+  const counter = useRef(changeCounter('', ''))
+  const [heardKey, setHeardKey] = useState<string | null>(null)
+  const phaseRef = useRef(phase)
+  useEffect(() => {
+    phaseRef.current = phase
+  })
+  const mic = useMic(listening && phase !== 'done', (m, frame) => {
+    if (!items) return
+    const heard = hear(m, frame)
+    const guess = heard && heardAs(heard, [items[0].key, items[1].key])
+    setHeardKey(guess)
+    if (phaseRef.current === 'running' && counter.current.push(guess)) {
+      counted.current++
+      setCount(counted.current)
+    }
+  })
+  const micCounting = listening && mic.status === 'on'
 
   // Count-in, then the minute itself.
   useEffect(() => {
@@ -58,7 +83,7 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
         setLeft(Math.max(0, Math.ceil(ms / 1000)))
         if (ms <= 0) {
           setPhase('done')
-          onResult(counted.current, click ? bpm : undefined)
+          onResult(counted.current, click ? bpm : undefined, micCounting)
         }
       }, 100)
       return () => clearInterval(t)
@@ -81,6 +106,7 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
   const start = () => {
     setBest(Math.max(best, counted.current))
     counted.current = 0
+    counter.current = changeCounter(items?.[0].key ?? '', items?.[1].key ?? '')
     setCount(0)
     setLeft(SECONDS)
     setTick(3)
@@ -115,7 +141,7 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
         </div>
         <div className="pair">
           {[a, b].map((it, i) => (
-            <div key={it.key} className="pair-chord">
+            <div key={it.key} className={`pair-chord${micCounting && heardKey === it.key ? ' heard' : ''}`}>
               <div className="mono pair-name">{pretty(it.name)}</div>
               <ChordDiagram chord={it.chord} voicing={it.voicing} tuning={STANDARD} lefty={lefty} />
               {phase === 'ready' && (
@@ -146,7 +172,7 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
       <div className="keys">
         {phase === 'running' ? (
           <button className="key lamp wide" onClick={bump}>
-            Changed! <kbd>space</kbd>
+            {micCounting ? 'It missed one' : 'Changed!'} <kbd>space</kbd>
           </button>
         ) : phase === 'countdown' ? (
           <button className="key" onClick={() => setPhase('ready')}>
@@ -162,6 +188,11 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
             <button className={`key${click ? ' on' : ''}`} aria-pressed={click} onClick={() => setClick(!click)}>
               Click
             </button>
+            {micOn && (
+              <button className={`key${micCount ? ' on' : ''}`} aria-pressed={micCount} onClick={() => setMicCount(!micCount)} title="Let the mic count your changes">
+                Mic counts
+              </button>
+            )}
             {click && (
               <span className="tempo">
                 <button className="key small" aria-label="Slower" onClick={() => setBpm(Math.max(30, bpm - 4))}>
@@ -182,7 +213,13 @@ export function ChangesStep({ pair, best: bestNow, target, lefty, onResult, onNe
           </button>
         )}
       </div>
-      {phase === 'ready' && <p className="fine">Switch between the two chords for a minute. Each time you land a chord cleanly, press space (or the button). Speed comes from not lifting your fingers further than you need to.</p>}
+      {listening && phase !== 'done' && <MicMeter status={mic.status} error={mic.error} level={mic.level} note={micCounting ? (phase === 'running' ? `The mic is counting${heardKey ? ` · hearing ${pretty(items.find((i) => i.key === heardKey)?.name ?? '')}` : ''}. Press space for one it missed.` : heardKey ? 'Hearing ' + pretty(items.find((i) => i.key === heardKey)?.name ?? '') : 'Strum either chord: it lights up when the mic hears it.') : undefined} />}
+      {phase === 'ready' &&
+        (micCounting ? (
+          <p className="fine">Switch between the two chords for a minute, strumming each one. The mic counts a change each time it hears the other chord; press space for any it missed. Speed comes from not lifting your fingers further than you need to.</p>
+        ) : (
+          <p className="fine">Switch between the two chords for a minute. Each time you land a chord cleanly, press space (or the button). Speed comes from not lifting your fingers further than you need to.</p>
+        ))}
     </div>
   )
 }

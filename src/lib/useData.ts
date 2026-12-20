@@ -35,7 +35,7 @@ export function useData(): Data | undefined {
  * so reopening the page carries on where you stopped. Null when the daily
  * session is turned off; undefined while loading.
  */
-export function useTodaySession(enabled: boolean, data: Data | undefined): SessionRecord | null | undefined {
+export function useTodaySession(enabled: boolean, data: Data | undefined, mic = false): SessionRecord | null | undefined {
   const day = dayKey()
   const record = useLiveQuery(async () => (await db.sessions.get(day)) ?? null, [day])
   useEffect(() => {
@@ -45,10 +45,11 @@ export function useTodaySession(enabled: boolean, data: Data | undefined): Sessi
       known: data.progress,
       pairBest: data.pairBest,
       introducedToday: data.introducedToday,
+      mic,
     })
     // add() refuses if another render beat us to it, which is fine.
     db.sessions.add({ day, steps, index: 0, sub: 0, createdAt: Date.now() }).catch(() => {})
-  }, [enabled, record, data, day])
+  }, [enabled, record, data, day, mic])
   if (!enabled) return null
   return record ?? undefined
 }
