@@ -74,6 +74,11 @@ export interface Saved {
   capo?: number | null
   /** Your own progression: the chords as you typed them, bars split by spaces ("Am F C,G G"). */
   chords?: string
+  /**
+   * Your own progression: the exact shape you picked for each chord, in playing order
+   * (standard tuning; null where the app picks the easiest).
+   */
+  shapes?: (number[] | null)[]
   /** Your own progression: how many semitones you've moved it from how you typed it. */
   shift?: number
   /** Your name for it (own progressions; others show their own name when empty). */

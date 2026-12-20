@@ -4,10 +4,10 @@ import { searchChords, searchShelf } from '../lib/chordSearch'
 import { startMetronome, type Metronome } from '../lib/audio/metronome'
 import { strum } from '../lib/audio/synth'
 import { scrollToCurrent } from '../lib/display'
-import { addSaved, chordsText, writeNew, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftText, updateSaved } from '../lib/notebook'
+import { addSaved, chordsText, writeNew, moveSaved, ownBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftText, updateSaved } from '../lib/notebook'
 import { learned } from '../lib/session'
 import { showToast } from '../lib/toast'
-import { chordFromId, chordId, chordLongName, chordName, type Chord } from '../lib/theory/chords'
+import { chordId, chordLongName, chordName, type Chord } from '../lib/theory/chords'
 import { voicingsFor, type LibraryChord } from '../lib/theory/library'
 import { mod12, pretty } from '../lib/theory/notes'
 import { BEATS_PER_BAR, keyName, knows, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
@@ -53,7 +53,7 @@ export function NotebookList({ items, current, onPick }: ListProps) {
       <div className="list" ref={list}>
         {items && !items.length ? (
           <div className="note-empty">
-            <p className="fine">Your songwriting notebook. Keep chords and progressions here to come back to.</p>
+            <p className="fine">Your songwriting notebook. Keep progressions here to come back to, and write your own.</p>
             <p className="fine">
               Press <kbd>S</kbd> (or Save) on any progression in Progressions to keep it here in the key you're looking at. Or write your own
               progression from chord names.
@@ -83,7 +83,6 @@ interface ScreenProps {
   item: Saved | undefined
   data: Data | undefined
   lefty: boolean
-  onOpenChord: (chord: string, frets: number[], tuning: string) => void
   onOpenProg: (prog: string, key: number) => void
   onPick: (id: number) => void
   /** Every chord, and your favorite and custom shapes: for finding chords to write with. */
@@ -100,71 +99,11 @@ export function NotebookScreen({ item, ...rest }: ScreenProps) {
           <span className="lbl">Notebook</span>
         </div>
         <div className="lcd stage note-blank">
-          <p className="empty">Nothing kept yet. Save a chord or a progression, or write your own (W).</p>
+          <p className="empty">Nothing kept yet. Save a progression, or write your own (W).</p>
         </div>
       </section>
     )
-  if (item.kind === 'chord') return <SavedChord key={item.id} item={item} lefty={rest.lefty} onOpen={rest.onOpenChord} />
   return <SavedSequence key={item.id} item={item} {...rest} />
-}
-
-function SavedChord({ item, lefty, onOpen }: { item: Saved; lefty: boolean; onOpen: ScreenProps['onOpenChord'] }) {
-  const chord = chordFromId(item.chord ?? '')
-  const tuning = tuningById(item.tuning ?? 'standard') ?? STANDARD
-  const fretsKey = item.frets?.join()
-  const voicing = useMemo(() => {
-    if (!chord) return undefined
-    const all = voicingsFor(chord, tuning)
-    return all.find((v) => v.frets.join() === item.frets?.join()) ?? all[0]
-  }, [item.chord, item.tuning, fretsKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const play = (how: 'down' | 'up' | 'arp') => voicing && strum(voicingNotes(voicing.frets, tuning), how)
-  useKeys((k) => {
-    if (k === ' ' || k === 'p') play('down')
-    else if (k === 'u') play('up')
-    else if (k === 'a') play('arp')
-    else if (k === 'o' && chord) onOpen(item.chord!, item.frets ?? [], tuning.id)
-    else return false
-  })
-  if (!chord) return <section className="mod screen" aria-label="Chord" />
-  const name = item.title || chordName(chord)
-  return (
-    <section className="mod screen" aria-label="Saved chord">
-      <div className="mod-head">
-        <span className="lbl">Notebook · chord</span>
-        <span className="lbl mono">{tuning.id === 'standard' ? 'standard tuning' : tuning.name.toLowerCase()}</span>
-      </div>
-      <div className="lcd stage">
-        <div className="stage-title">
-          <h1 className="mono">{pretty(name)}</h1>
-          <div className="stage-sub">
-            <span>{pretty(chordLongName(chord))}</span>
-          </div>
-        </div>
-        {voicing ? (
-          <div className="stage-diagram note-diagram">
-            <ChordDiagram chord={chord} voicing={voicing} tuning={tuning} lefty={lefty} onPluck={(s) => strum([voicingNotes(voicing.frets, tuning)[s]], 'down')} />
-          </div>
-        ) : (
-          <p className="empty">No shape found for this chord in this tuning.</p>
-        )}
-      </div>
-      <div className="keys">
-        <button className="key lamp" onClick={() => play('down')} disabled={!voicing}>
-          Hear it <kbd>space</kbd>
-        </button>
-        <button className="key" onClick={() => play('up')} disabled={!voicing}>
-          Up-strum <kbd>U</kbd>
-        </button>
-        <button className="key" onClick={() => play('arp')} disabled={!voicing}>
-          One by one <kbd>A</kbd>
-        </button>
-        <span className="keys-gap" />
-        <button className="key" onClick={() => onOpen(item.chord!, item.frets ?? [], tuning.id)}>
-          Open in Chords <kbd>O</kbd>
-        </button>
-      </div>
-    </section>
-  )
 }
 
 const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
@@ -317,7 +256,7 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick, chords, shelf }:
             <label className="capo">
               <span className="lbl">Capo</span>
               <select className="select" value={item.capo == null ? 'auto' : String(item.capo)} onChange={(e) => void updateSaved(item.id!, { capo: e.target.value === 'auto' ? null : Number(e.target.value) })}>
-                <option value="auto">Easiest ({options[0].capo ? `capo ${options[0].capo}` : 'none'})</option>
+                <option value="auto">{seq?.mine ? 'Your shapes (no capo)' : `Easiest (${options[0].capo ? `capo ${options[0].capo}` : 'none'})`}</option>
                 {[...options]
                   .sort((a, b) => a.capo - b.capo)
                   .map((o) => (
@@ -360,30 +299,46 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick, chords, shelf }:
   )
 }
 
-/** Name and chords of your own progression. Saves as you type, once the chords read cleanly. */
+/** One chord in your progression: its name, and the exact shape you picked (null: the easiest). */
+interface Pick {
+  name: string
+  frets: number[] | null
+}
+
+/** The bars of your own progression, each with its chords and the shapes you picked. */
+function barsOf(item: Saved): Pick[][] {
+  let i = 0
+  return ownBars(item).map((bar) => bar.split(',').map((name) => ({ name, frets: item.shapes?.[i++] ?? null })))
+}
+
+const fretsText = (f: number[]) => f.map((x) => (x < 0 ? 'x' : x > 9 ? `(${x})` : x)).join('')
+
+/**
+ * Name and chords of your own progression. Chords come from the finder (with the shape
+ * you picked); × takes one out, ½ shares a bar with the chord before. Saves as you go.
+ */
 function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: LibraryChord[]; shelf: Shelved[] | undefined; onDone: () => void }) {
   const [title, setTitle] = useState(item.title ?? '')
-  const [text, setText] = useState(item.chords ?? '')
-  const parsed = parseBars(text)
-  const chordsInput = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!item.chords) chordsInput.current?.focus()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const onChords = (t: string) => {
-    setText(t)
-    const p = parseBars(t)
-    // Keep what you typed (your spelling and spacing), as long as every chord reads.
-    if (!p.bad.length) void updateSaved(item.id!, { chords: t.trim() })
+  const bars = barsOf(item)
+  const save = (next: Pick[][]) => {
+    const kept = next.filter((b) => b.length)
+    void updateSaved(item.id!, { chords: kept.map((b) => b.map((p) => p.name).join(',')).join(' '), shapes: kept.flat().map((p) => p.frets) })
   }
-  /** Add a chord from the finder as the next bar. */
-  const addChord = (name: string) => onChords(`${text.trim()}${text.trim() ? ' ' : ''}${name}`)
-  const keyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === 'Escape') {
-      ;(e.target as HTMLElement).blur()
-      if (!parsed.bad.length) onDone()
+  const add = (p: Pick) => save([...bars, [p]])
+  const remove = (b: number, c: number) => save(bars.map((bar, i) => (i === b ? bar.filter((_, j) => j !== c) : bar)))
+  /** Join a bar's only chord onto the bar before (two chords share it), or give a shared chord its own bar again. */
+  const share = (b: number, c: number) => {
+    const next = bars.map((bar) => [...bar])
+    if (c === 0) {
+      next[b - 1].push(...next[b])
+      next[b] = []
+    } else {
+      const [moved] = next[b].splice(c, 1)
+      next.splice(b + 1, 0, [moved])
     }
+    save(next)
   }
+
   return (
     <div className="note-editor">
       <label className="note-field">
@@ -395,34 +350,49 @@ function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: Libra
             setTitle(e.target.value)
             void updateSaved(item.id!, { title: e.target.value })
           }}
-          onKeyDown={keyDown}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              ;(e.target as HTMLElement).blur()
+              onDone()
+            }
+          }}
           placeholder="Untitled progression (verse, chorus, song idea …)"
           spellCheck={false}
         />
       </label>
-      <label className="note-field">
-        <span className="lbl">Chords</span>
-        <input
-          ref={chordsInput}
-          className="note-input mono"
-          value={text}
-          onChange={(e) => onChords(e.target.value)}
-          onKeyDown={keyDown}
-          placeholder="Am F C G   (a space between bars; C,G shares a bar)"
-          aria-invalid={parsed.bad.length > 0}
-          spellCheck={false}
-        />
-      </label>
-      <p className="fine">
-        {parsed.bad.length ? (
-          <span className="note-bad">Can't read: {parsed.bad.join(', ')}. Try names like C, Am, G7, Fmaj7, Dsus4, C/G.</span>
+      <div className="note-field">
+        <span className="lbl">Bars</span>
+        {bars.length ? (
+          <div className="own-bars" aria-label="Your chords, bar by bar">
+            {bars.map((bar, b) => (
+              <span key={b} className={`own-bar${bar.length > 1 ? ' split' : ''}`}>
+                {bar.map((p, c) => (
+                  <span key={c} className="own-chord">
+                    {c === 0 && b > 0 && bars[b - 1].length === 1 && bar.length === 1 && (
+                      <button className="own-share" onClick={() => share(b, c)} title="Share a bar with the chord before (two beats each)" aria-label={`Share a bar: ${bars[b - 1][0].name} and ${p.name}`}>
+                        ½
+                      </button>
+                    )}
+                    {c > 0 && bar.length === 2 && (
+                      <button className="own-share on" onClick={() => share(b, c)} title="Give this chord its own bar again" aria-label={`Give ${p.name} its own bar`}>
+                        ½
+                      </button>
+                    )}
+                    <span className="own-name mono">{pretty(p.name)}</span>
+                    {p.frets && <span className="own-frets mono">{fretsText(p.frets)}</span>}
+                    <button className="own-x" onClick={() => remove(b, c)} aria-label={`Take out ${p.name}`} title="Take it out">
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </span>
+            ))}
+          </div>
         ) : (
-          <>
-            One chord per bar, a space between bars; join two with a comma to share a bar (C,G). Slash chords work (C/G). {parsed.bars.length ? `${parsed.bars.length} bar${parsed.bars.length > 1 ? 's' : ''}.` : ''}
-          </>
+          <p className="fine">No chords yet. Find one below and add it.</p>
         )}
-      </p>
-      <ChordFinder chords={chords} shelf={shelf} onAdd={addChord} />
+      </div>
+      <ChordFinder chords={chords} shelf={shelf} onAdd={add} />
     </div>
   )
 }
@@ -441,7 +411,7 @@ interface Hit {
  * Search the chord library (your favorites and custom shapes first) for the exact chord you
  * want, and add it to the progression. Empty, it offers your favorites and custom shapes.
  */
-function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: Shelved[] | undefined; onAdd: (name: string) => void }) {
+function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: Shelved[] | undefined; onAdd: (p: Pick) => void }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -449,7 +419,7 @@ function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: 
     const mine: Hit[] = searchShelf(query, shelf).map(({ item, chord }) => ({
       key: `shelf-${item.id}`,
       chord,
-      sub: item.frets.map((f) => (f < 0 ? 'x' : f > 9 ? `(${f})` : f)).join(''),
+      sub: fretsText(item.frets),
       tag: item.kind === 'fav' ? '♥ favorite' : 'custom',
       frets: item.frets,
       tuning: item.tuning,
@@ -465,7 +435,8 @@ function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: 
 
   const add = (h?: Hit) => {
     if (!h) return
-    onAdd(chordName(h.chord))
+    // Your favorite or custom shape comes with it (progressions play in standard tuning).
+    onAdd({ name: chordName(h.chord), frets: h.frets && (h.tuning ?? 'standard') === 'standard' ? h.frets : null })
     setQuery('')
     setActive(0)
     input.current?.focus()
@@ -553,8 +524,7 @@ export function NotebookSide({ item, items, onPick }: SideProps) {
     // Every chord across the notebook, for a quick look at your palette.
     const out = new Set<string>()
     for (const s of items ?? []) {
-      if (s.kind === 'chord') out.add(savedTitle(s))
-      else sequenceOf(s)?.heard.forEach((c) => out.add(chordName(c)))
+      sequenceOf(s)?.heard.forEach((c) => out.add(chordName(c)))
     }
     return [...out]
   }, [items])
@@ -590,7 +560,7 @@ export function NotebookSide({ item, items, onPick }: SideProps) {
         <p className="fine">
           <kbd>S</kbd> in Progressions keeps the progression in the key on screen (in Chords, <kbd>S</kbd> adds the shape to your favorites). Change the key or capo here and the notebook remembers it.
         </p>
-        <p className="fine">Write your own from chord names, or copy a library progression to change its chords. It's all kept in this browser, and in your backups.</p>
+        <p className="fine">Write your own with the chord finder (your favorite shapes keep their exact shape), or copy a library progression to change its chords. It's all kept in this browser, and in your backups.</p>
       </section>
     </div>
   )

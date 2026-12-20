@@ -307,9 +307,7 @@ export default function App() {
       : view === 'songs'
         ? 'space play · ←→ key · ↑↓ tempo · V version · [ ] next · F find · R run · S save'
         : view === 'notebook'
-          ? savedItem?.kind === 'chord'
-            ? 'space hear · ↑↓ entry · O open · W write · ⌘K search'
-            : `space play · ←→ key · ↑↓ entry · ${savedItem?.kind === 'own' ? 'E edit' : 'C copy · O open'} · W write`
+          ? `space play · ←→ key · ↑↓ entry · ${savedItem?.kind === 'own' ? 'E edit' : 'C copy · O open'} · W write`
         : view === 'stats'
           ? 'T tuner · ⌘K search · ? keys'
           : '⌘K search · ? keys'
@@ -446,12 +444,6 @@ export default function App() {
           data={data}
           lefty={settings.lefty}
           onPick={goSaved}
-          onOpenChord={(c, frets, t) => {
-            const vs = chordFromId(c) ? voicingsFor(chordFromId(c)!, tuningById(t) ?? STANDARD) : []
-            const i = vs.findIndex((v) => v.frets.join() === frets.join())
-            if (t !== settings.tuning) set({ tuning: t })
-            update({ view: 'library', chord: c, shape: Math.max(0, i) })
-          }}
           onOpenProg={(id, key) => goProg(id, key)}
           chords={all}
           shelf={shelf}

@@ -4,15 +4,16 @@ import { chordFromId, chordName, makeChord, parseChord, withBass, type Chord } f
 import { mod12, pretty } from './theory/notes'
 import { chordsIn, fingerings, fingeringsWith, keyName, numeralsText, progressionById, slotsOf, type Fingering, type Slot } from './theory/progressions'
 import { tuningById } from './theory/tunings'
+import { voicingFrom, voicingsFor } from './theory/library'
 
 /**
  * Your notebook: chords and progressions you keep for songwriting.
  * Kept in this browser with the rest of your data, and in backups.
  */
 
-/** Everything in the notebook, in your order. Undefined while loading. */
+/** Everything in the notebook, in your order. Undefined while loading. Progressions only: chord shapes live in Chords › Favorites. */
 export function useNotebook(): Saved[] | undefined {
-  return useLiveQuery(() => db.saved.orderBy('order').toArray(), [])
+  return useLiveQuery(async () => (await db.saved.orderBy('order').toArray()).filter((s) => s.kind !== 'chord'), [])
 }
 
 type NewItem = Omit<Saved, 'id' | 'order' | 'createdAt' | 'note'> & { note?: string }
@@ -122,6 +123,23 @@ export interface Sequence {
   labels: string[]
   heard: Chord[]
   options: Fingering[]
+  /** Your own progression: the first option uses the shapes you picked. */
+  mine?: boolean
+}
+
+/**
+ * A shape moved up or down the neck by some semitones, the short way round.
+ * Null when it can't move (open strings) or would run off the neck.
+ */
+export function moveShape(frets: number[], shift: number): number[] | null {
+  const s = ((mod12(shift) + 5) % 12) - 5
+  if (!s) return frets
+  if (frets.includes(0)) return null
+  for (const n of [s, s + 12, s - 12]) {
+    const moved = frets.map((f) => (f < 0 ? f : f + n))
+    if (moved.every((f) => f < 0 || (f >= 1 && f <= 15))) return moved
+  }
+  return null
 }
 
 export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
@@ -137,12 +155,25 @@ export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
     const slots = slotsOf({ numerals: bars })
     const base = slots.map((x) => parseChord(x.numeral)!)
     const shift = s.shift ?? 0
+    let options = fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)), known)
+    // The shapes you picked come first, with no capo (moved along the neck when you change key).
+    const picked = slots.map((_, i) => {
+      const f = s.shapes?.[i]
+      return f ? moveShape(f, shift) : null
+    })
+    const mine = picked.some(Boolean)
+    if (mine) {
+      const shapes = base.map((c) => shiftChord(c, shift))
+      const voicings = shapes.map((c, i) => (picked[i] ? voicingFrom(picked[i]!) : options.find((o) => o.capo === 0)?.voicings[i] ?? voicingsFor(c, undefined, 1)[0]))
+      if (voicings.every(Boolean)) options = [{ capo: 0, shapes, voicings, effort: -1 }, ...options.filter((o) => o.capo !== 0)]
+    }
     return {
       bars: bars.length,
       slots,
       labels: slots.map(() => ''),
       heard: base.map((c) => shiftChord(c, shift)),
-      options: fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)), known),
+      options,
+      mine,
     }
   }
   return null

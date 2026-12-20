@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db, exportAll, importAll } from './db'
-import { addSaved, chordsText, findChord, findProg, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftChord, shiftText } from './notebook'
+import { addSaved, chordsText, findChord, findProg, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftChord, shiftText, moveShape } from './notebook'
 import { chordName, parseChord } from './theory/chords'
 
 const names = (cs: { root: number }[]) => cs.map((c) => chordName(c as never))
@@ -80,5 +80,30 @@ describe('notebook', () => {
     expect((await db.saved.toArray())[0].note).toBe('chorus')
     await importAll({ ...backup, saved: undefined })
     expect(await db.saved.count()).toBe(1)
+  })
+})
+
+describe('the shapes you pick for your own progression', () => {
+  it('plays your shape, and the easiest one where you picked none', async () => {
+    // Am as a barre at fret 5, picked from your favorites; F left to the app.
+    const id = await addSaved({ kind: 'own', chords: 'Am F', shapes: [[5, 7, 7, 5, 5, 5], null] })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.mine).toBe(true)
+    expect(seq.options[0].capo).toBe(0)
+    expect(seq.options[0].voicings[0].frets).toEqual([5, 7, 7, 5, 5, 5])
+    expect(seq.options[0].voicings[1].frets).toEqual(seq.options.find((o) => o.capo === 0)!.voicings[1].frets)
+  })
+  it('moves your shape with the key, when it can move', async () => {
+    expect(moveShape([5, 7, 7, 5, 5, 5], 2)).toEqual([7, 9, 9, 7, 7, 7])
+    expect(moveShape([5, 7, 7, 5, 5, 5], 11)).toEqual([4, 6, 6, 4, 4, 4])
+    expect(moveShape([-1, 0, 2, 2, 1, 0], 2)).toBeNull()
+    const id = await addSaved({ kind: 'own', chords: 'Am', shapes: [[5, 7, 7, 5, 5, 5]], shift: 2 })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(chordName(seq.heard[0])).toBe('Bm')
+    expect(seq.options[0].voicings[0].frets).toEqual([7, 9, 9, 7, 7, 7])
+  })
+  it('keeps the old behaviour when no shapes are picked', async () => {
+    const id = await addSaved({ kind: 'own', chords: 'C G' })
+    expect(sequenceOf((await db.saved.get(id))!)!.mine).toBe(false)
   })
 })
