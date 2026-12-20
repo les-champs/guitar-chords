@@ -189,7 +189,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 
 /* Bottom: status screen, like a command line. */
 .status { display: flex; align-items: center; gap: 18px; padding: 10px 16px; font-size: 14px; }
-.status-cmd { border: 0; background: transparent; color: var(--lcd-ink); font: inherit; cursor: pointer; padding: 4px 0; text-align: left; }
+.status-cmd { border: 0; background: transparent; color: var(--lcd-ink); font: inherit; cursor: pointer; padding: 4px 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .prompt { color: var(--lamp); font-weight: 500; }
 .status-keys { margin-left: auto; color: var(--lcd-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -416,7 +416,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .seg.views button { font-size: 13px; padding: 8px 2px; }
 .prog-row { align-items: baseline; }
 .prog-row-name { font-weight: 500; min-width: 0; white-space: nowrap; }
-.prog-row .row-sub { text-align: right; }
 .prog-row[aria-current='true'] .prog-row-name::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 8px var(--lamp); vertical-align: 1px; }
 .prog-stage { grid-template-rows: auto minmax(0, 1fr); }
 .prog-stage .stage-title h1 { font-size: 30px; font-family: var(--sans); }
@@ -466,8 +465,51 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .changed-pair { display: flex; gap: 12px; justify-content: center; }
 .changed-pair > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .changed-pair .diagram { height: 110px; width: auto; }
+
+/* ── Progression library ── */
+.seg.views button { flex: 1 1 auto; padding: 8px 4px; }
+.prog-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; flex: none; }
+.prog-search input { flex: 1; min-height: 40px; border: 0; background: transparent; color: var(--lcd-ink); font: 14px var(--mono); outline: none; }
+.prog-search input::placeholder { color: var(--lcd-dim); font-size: 12px; }
+.prog-search:focus-within { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px var(--lamp); }
+.prog-search-clear { border: 0; background: transparent; color: var(--lcd-dim); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.prog-group { position: sticky; top: 0; z-index: 1; background: var(--mod); padding: 2px 0; }
+/* Library rows: the name on top, the numerals (or why it matched) underneath. */
+.prog-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding-top: 6px; padding-bottom: 6px; }
+.prog-row .prog-row-name { overflow: hidden; text-overflow: ellipsis; }
+.prog-row .row-sub { grid-column: 1; text-align: left; font-size: 12px; }
+.prog-row[aria-current='true'] .row-sub { padding-left: 16px; }
+.prog-versions { grid-column: 2; grid-row: 1 / 3; align-self: center; font: 11px var(--mono); color: var(--muted); background: var(--well); border-radius: 5px; padding: 1px 5px; }
+.prog-search input::placeholder { font: 12px var(--sans); }
+.prog-numerals { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen > .mod-head > .lbl:first-child { white-space: nowrap; flex: none; }
+.prog-stage { grid-template-rows: auto auto minmax(0, 1fr); }
+.prog-versions-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.prog-version {
+  font: 12px var(--mono); padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--lcd-faint); background: transparent; color: var(--lcd-dim);
+}
+.prog-version:hover { border-color: var(--lcd-dim); color: var(--lcd-ink); }
+.prog-version[aria-selected='true'] { background: var(--lcd-ink); border-color: var(--lcd-ink); color: var(--lcd); }
+.prog-version.auto { border-style: dashed; }
+.prog-version.twin { color: var(--lcd-dim); border-color: transparent; text-decoration: underline; text-decoration-color: var(--lcd-faint); text-underline-offset: 3px; }
+/* One cell per bar; a bar with two chords holds two half-width cards. */
+.prog-bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.prog-bar.split .prog-card { padding-left: 2px; padding-right: 2px; }
+.prog-bar.split .prog-chord { font-size: 19px; }
+.prog-cards.n12 { gap: 8px; align-content: start; }
+.prog-cards.n12 .prog-chord { font-size: 21px; }
+.prog-cards.many { gap: 8px; align-content: start; }
+.prog-cards.many .prog-card .diagram { height: 84px; }
+.prog-cards.many .prog-chord, .prog-cards.n12 .prog-bar.split .prog-chord { font-size: 17px; }
+.prog-cards.many .prog-num { font-size: 11px; }
+.prog-card.half { border-style: dashed; }
+.prog-songs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.prog-related { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.run-bar.half { flex-basis: 22px; }
+
 @media (max-width: 760px) {
-  .prog-cards, .prog-cards.n12 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prog-cards, .prog-cards.n12, .prog-cards.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .run-now { grid-template-columns: minmax(0, 1fr); }
   .prog-keys .roots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

@@ -98,7 +98,7 @@ export interface Match {
   ok: boolean
   missing: number[]
   extra: number[]
-  /** The lowest note played is the root. */
+  /** The lowest note played is the root (for a slash chord: its bass note). */
   rootInBass: boolean
 }
 
@@ -109,7 +109,7 @@ export function matchChord(frets: number[], tuning: Tuning, chord: Chord): Match
   const missing = requiredPcs(chord).filter((p) => !pcs.has(p))
   const extra = [...pcs].filter((p) => !all.includes(p))
   const bass = notes.length ? Math.min(...notes) : null
-  return { ok: !missing.length && !extra.length, missing, extra, rootInBass: bass != null && mod12(bass) === chord.root }
+  return { ok: !missing.length && !extra.length, missing, extra, rootInBass: bass != null && mod12(bass) === (chord.bass?.pc ?? chord.root) }
 }
 
 /** How hard a shape is to play: lower is easier. Used to rank generated shapes. */
@@ -152,7 +152,7 @@ export interface GenerateOptions {
 
 /**
  * Work out playable shapes for any chord in any tuning.
- * Rules: the lowest note is the root; every needed note is there; at most one
+ * Rules: the lowest note is the root (a slash chord's bass); every needed note is there; at most one
  * muted string in the middle; frets within a four-fret stretch; four fingers
  * (a barre counts as one).
  */
@@ -164,7 +164,8 @@ export function generateVoicings(chord: Chord, tuning: Tuning, opts: GenerateOpt
   const found = new Map<string, Voicing>()
   const n = tuning.notes.length
   const hasFifth = chord.quality.tones.some(([t]) => t === 7)
-  const bassOk = new Set([chord.root, ...(hasFifth ? [mod12(chord.root + 7)] : [])])
+  // A slash chord's lowest note is its bass, always.
+  const bassOk = new Set(chord.bass ? [chord.bass.pc] : [chord.root, ...(hasFifth ? [mod12(chord.root + 7)] : [])])
 
   for (let base = 1; base <= maxFret - 3; base++) {
     const options = tuning.notes.map((open) => {
@@ -206,13 +207,17 @@ export function generateVoicings(chord: Chord, tuning: Tuning, opts: GenerateOpt
     if (!need.every((p) => have.has(p))) return
     const hand = assignFingers(frets)
     if (!hand) return
-    const bass = mod12(tuning.notes[first] + frets[first])
-    const fifthBass = bass !== chord.root
+    // The lowest note, by pitch: with a high fret on a thick string, the next string's open note can be lower.
+    const bass = mod12(Math.min(...voicingNotes(frets, tuning).filter((x): x is number => x != null)))
+    if (!bassOk.has(bass)) return
+    const fifthBass = !chord.bass && bass !== chord.root
     // A 5th in the bass is only worth it when most strings ring (C/G, open G's 000000).
     if (fifthBass && sounding.length < 5) return
     // (No cost for an open-tuning strum of every string, like open G's 000000.)
     const fifthCost = !fifthBass || fretted.length === 0 ? 0 : sounding.length === 6 ? 1.5 : 2.5
-    found.set(key, { frets, ...hand, difficulty: Math.round((difficulty(frets, hand, chord, tuning) + fifthCost) * 10) / 10 })
+    // A slash chord is about its bass line: the bass belongs on a thick string, not up on the G string.
+    const slashCost = chord.bass ? Math.max(0, first - 1) * 1.5 : 0
+    found.set(key, { frets, ...hand, difficulty: Math.round((difficulty(frets, hand, chord, tuning) + fifthCost + slashCost) * 10) / 10 })
   }
 
   // Easiest first, but spread up the neck: at most five shapes start on any one fret,

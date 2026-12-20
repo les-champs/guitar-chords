@@ -41,3 +41,15 @@ export function listOrder(mode: LibraryMode, useful: LibraryChord[], current: Ch
   if (mode === 'useful') return useful.map((c) => c.id)
   return GROUPS.flatMap((g) => QUALITIES.filter((q) => q.group === g.id).map((q) => chordId(makeChord(current.root, q.id))))
 }
+
+/**
+ * Scroll a list so its current row is in view, moving only the list itself
+ * (scrollIntoView would also scroll the page when the layout is stacked).
+ */
+export function scrollToCurrent(list: HTMLElement | null) {
+  const row = list?.querySelector<HTMLElement>('[aria-current="true"]')
+  if (!list || !row) return
+  const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  if (top < list.scrollTop + 24) list.scrollTop = top - 24
+  else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + row.offsetHeight - list.clientHeight + 8
+}

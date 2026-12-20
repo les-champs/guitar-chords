@@ -1,4 +1,4 @@
-import { CURATED, type Tier } from '../../data/voicings'
+import { CURATED, SLASH, type Tier } from '../../data/voicings'
 import { chordId, chordName, makeChord, parseChord, QUALITIES, type Chord } from './chords'
 import { STANDARD, type Tuning } from './tunings'
 import { assignFingers, difficulty, generateVoicings, parseFrets, type Voicing } from './voicings'
@@ -32,10 +32,21 @@ const curated: CuratedEntry[] = CURATED.map(([name, fretStr, tier, fingerStr], r
   return { chord, tier, rank, voicing: { frets, ...hand, curated: true, difficulty: difficulty(frets, hand) } }
 })
 
-export const curatedEntries = (): readonly CuratedEntry[] => curated
+/** Hand-picked slash chord shapes: used for progressions, kept out of the library's learning order. */
+const slashShapes: CuratedEntry[] = SLASH.map(([name, fretStr, fingerStr], i) => {
+  const chord = parseChord(name)
+  if (!chord?.bass) throw new Error(`Bad slash chord in SLASH: ${name}`)
+  const frets = parseFrets(fretStr)
+  const hand = fingerStr ? handFromFingers(frets, fingerStr) : assignFingers(frets)
+  if (!hand) throw new Error(`No fingering for ${name} ${fretStr}`)
+  return { chord, tier: 3, rank: 500 + i, voicing: { frets, ...hand, curated: true, difficulty: difficulty(frets, hand) } }
+})
+
+/** Every hand-picked shape, slash chords included. */
+export const curatedEntries = (): readonly CuratedEntry[] => [...curated, ...slashShapes]
 
 const curatedById = new Map<string, CuratedEntry[]>()
-for (const e of curated) {
+for (const e of [...curated, ...slashShapes]) {
   const id = chordId(e.chord)
   curatedById.set(id, [...(curatedById.get(id) ?? []), e])
 }

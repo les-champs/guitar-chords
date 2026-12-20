@@ -6,7 +6,7 @@ import { strum } from '../../lib/audio/synth'
 import { RUN_PASS } from '../../lib/stats'
 import { chordName } from '../../lib/theory/chords'
 import { pretty } from '../../lib/theory/notes'
-import { fingerings, keyName, passesFor, progressionById, type Fingering } from '../../lib/theory/progressions'
+import { BEATS_PER_BAR, fingerings, keyName, passesFor, progressionById, slotsOf, type Fingering } from '../../lib/theory/progressions'
 import { STANDARD } from '../../lib/theory/tunings'
 import { voicingNotes } from '../../lib/theory/voicings'
 import { useKeys } from '../../lib/useKeys'
@@ -40,7 +40,17 @@ interface Props {
 }
 
 type Phase = 'ready' | 'countdown' | 'running' | 'grade' | 'done'
-const BEATS = 4
+const BEATS = BEATS_PER_BAR
+
+/** One chord of the run: which shape (index into the fingering), from which beat (after the count-in), for how many beats. */
+interface RunSlot {
+  shape: number
+  start: number
+  beats: number
+}
+
+/** The slot sounding at beat `t` (counted from the end of the count-in). */
+const slotAt = (slots: RunSlot[], t: number) => slots.findIndex((s) => t >= s.start && t < s.start + s.beats)
 
 /** Notes a shape sounds with a capo on. */
 const sounding = (frets: number[], capo: number) => voicingNotes(frets, STANDARD).map((n) => (n == null ? null : n + capo))
@@ -57,7 +67,14 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
     const all = fingerings(prog, keyPc)
     return (capoIn != null ? all.find((f) => f.capo === capoIn) : undefined) ?? all[0]
   }, [prog, keyPc, capoIn])
-  const bars = useMemo(() => Array.from({ length: passesFor(prog.numerals.length) }).flatMap(() => fing.shapes.map((_, i) => i)), [prog, fing])
+  // The progression, round enough times to last 8 bars; a bar with two chords gives each two beats.
+  const slots: RunSlot[] = useMemo(() => {
+    const one = slotsOf(prog)
+    const length = prog.numerals.length * BEATS
+    return Array.from({ length: passesFor(prog.numerals.length) }).flatMap((_, pass) => one.map((s, i) => ({ shape: i, start: pass * length + s.start, beats: s.beats })))
+  }, [prog])
+  const totalBeats = slots.length ? slots[slots.length - 1].start + slots[slots.length - 1].beats : 0
+  const bars = useMemo(() => slots.map((s) => s.shape), [slots])
   const [phase, setPhase] = useState<Phase>('ready')
   const [bpm, setBpm] = useState(startBpm)
   const [beat, setBeat] = useState(-1)
@@ -81,12 +98,13 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
     return [...own, ...PATH_CANDIDATES]
   }, [fing])
 
-  const bar = beat < BEATS ? -1 : Math.floor(beat / BEATS) - 1
+  const bar = beat < BEATS ? -1 : slotAt(slots, beat - BEATS)
   const mic = useMic(listening, (m, frame) => {
-    const b = Math.floor(beatRef.current / BEATS) - 1
-    if (phaseRef.current !== 'running' || b < 0 || b >= bars.length) return
-    // Give the first beat of each bar to the change itself.
-    if (beatRef.current % BEATS === 0) return
+    const t = beatRef.current - BEATS
+    const b = slotAt(slots, t)
+    if (phaseRef.current !== 'running' || b < 0) return
+    // Give the first beat of each chord to the change itself.
+    if (t === slots[b].start) return
     const heard = hear(m, frame, candidates)
     if (heard && isMatch(heard, `run:${bars[b]}`)) hits.current++
   })
@@ -113,15 +131,16 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
     metro.current = startMetronome(bpm, BEATS, (b) => {
       beatRef.current = b
       setBeat(b)
-      const barNow = Math.floor(b / BEATS) - 1
-      if (b === BEATS) setPhase('running')
-      // Judge the bar that just ended.
-      if (b % BEATS === 0 && barNow >= 1 && barNow - 1 < bars.length) {
-        marksNow[barNow - 1] = hits.current >= 2
+      const t = b - BEATS
+      if (t === 0) setPhase('running')
+      // Judge the chord that just ended: two heard frames for a whole bar, one for a half.
+      const ended = slots.findIndex((s) => s.start + s.beats === t)
+      if (ended >= 0) {
+        marksNow[ended] = hits.current >= (slots[ended].beats >= BEATS ? 2 : 1)
         hits.current = 0
         setMarks([...marksNow])
       }
-      if (barNow >= bars.length) {
+      if (t >= totalBeats) {
         metro.current?.stop()
         metro.current = null
         setBeat(-1)
@@ -129,7 +148,8 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
         else setPhase('grade')
         return
       }
-      if (b % BEATS === 0 && barNow >= 0 && strummingRef.current) strum(sounding(fing.voicings[bars[barNow]].frets, fing.capo))
+      const now = slotAt(slots, t)
+      if (now >= 0 && slots[now].start === t && strummingRef.current) strum(sounding(fing.voicings[bars[now]].frets, fing.capo))
     })
     return () => {
       metro.current?.stop()
@@ -208,7 +228,7 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
         ) : (
           <div className="run-now">
             <div className="run-chord">
-              <div className="lbl-lcd">{phase === 'countdown' ? 'Get ready' : phase === 'running' ? `Bar ${bar + 1} of ${bars.length}` : phase === 'grade' ? 'Done' : 'First chord'}</div>
+              <div className="lbl-lcd">{phase === 'countdown' ? 'Get ready' : phase === 'running' ? `Bar ${Math.floor(slots[bar].start / BEATS) + 1} of ${totalBeats / BEATS}` : phase === 'grade' ? 'Done' : 'First chord'}</div>
               <div className="mono run-name">{phase === 'countdown' ? 4 - (beat % BEATS) : name(cur)}</div>
               <ChordDiagram chord={fing.shapes[cur]} voicing={fing.voicings[cur]} tuning={STANDARD} lefty={lefty} compact />
             </div>
@@ -222,7 +242,7 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
 
         <div className="run-bars" aria-label="Bars">
           {bars.map((c, i) => (
-            <span key={i} className={`run-bar${i === bar ? ' now' : ''}${marks[i] === true ? ' ok' : marks[i] === false ? ' miss' : ''}`} title={name(c)}>
+            <span key={i} className={`run-bar${slots[i].beats < BEATS ? ' half' : ''}${i === bar ? ' now' : ''}${marks[i] === true ? ' ok' : marks[i] === false ? ' miss' : ''}`} title={name(c)}>
               {name(c)}
             </span>
           ))}
@@ -280,7 +300,7 @@ export function RunStep({ prog: progId, keyPc, capo: capoIn, bpm: startBpm, best
       {micOn && phase !== 'done' && phase !== 'grade' && <MicMeter status={mic.status} error={mic.error} level={mic.level} note={micJudging ? 'The mic checks each bar. Change on beat 1 and let the chord ring.' : undefined} />}
       {phase === 'ready' && (
         <p className="fine">
-          A bar of clicks to count you in, then {bars.length} bars, four beats each: change chord on every “1”. The next chord is always shown, so look ahead while you strum.{' '}
+          A bar of clicks to count you in, then {totalBeats / BEATS} bars, four beats each: change chord on every “1”{slots.some((s) => s.beats < BEATS) ? ' (and on “3” where two chords share a bar)' : ''}. The next chord is always shown, so look ahead while you strum.{' '}
           {micOn ? '' : 'At the end you say how it went.'}
         </p>
       )}

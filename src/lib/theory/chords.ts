@@ -89,6 +89,8 @@ export interface Chord {
   quality: Quality
   /** How the root is written: "F#", "Bb". */
   rootName: string
+  /** A slash chord's bass note (C/B: C major with B as the lowest note). */
+  bass?: { pc: number; name: string }
 }
 
 export function rootName(pc: number, q: Quality): string {
@@ -100,35 +102,67 @@ export function makeChord(root: number, qualityId: string, name?: string): Chord
   return { root: mod12(root), quality: q, rootName: name ?? rootName(root, q) }
 }
 
-export const chordId = (c: Chord) => `${c.root}:${c.quality.id}`
+/** "9:m7" = A minor seventh; a slash chord adds its bass: "0:maj/11" = C/B. */
+export const chordId = (c: Chord) => `${c.root}:${c.quality.id}${c.bass ? `/${c.bass.pc}` : ''}`
 
 export function chordFromId(id: string): Chord | null {
-  const [r, q] = id.split(':')
+  const [r, rest = ''] = id.split(':')
+  const [q, b] = rest.split('/')
   const root = Number(r)
   if (!Number.isInteger(root) || !byId.has(q)) return null
-  return makeChord(root, q)
+  const c = makeChord(root, q)
+  if (b == null) return c
+  const bass = Number(b)
+  return Number.isInteger(bass) ? withBass(c, bass) : null
 }
 
-/** "F♯m7" style name, as written. */
-export const chordName = (c: Chord) => c.rootName + c.quality.suffix
+/** Which scale step a bass note usually is, by semitones above the root: a 2 is a 9th's letter, 10 a flat 7th … */
+const BASS_DEGREE = [1, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7]
 
-/** "F♯ minor seventh". */
-export const chordLongName = (c: Chord) => `${c.rootName} ${c.quality.name}`
+/**
+ * The chord with a different bass note. The bass is spelled as the chord's own
+ * note when it is one (E/G#, not E/Ab), else as the nearest scale step (D/C, Am/F#).
+ * A bass equal to the root is no slash chord at all.
+ */
+export function withBass(c: Chord, bassPc: number, name?: string): Chord {
+  const pc = mod12(bassPc)
+  const plain: Chord = { root: c.root, quality: c.quality, rootName: c.rootName }
+  if (pc === c.root) return plain
+  const semis = mod12(pc - c.root)
+  const own = c.quality.tones.find(([s]) => mod12(s) === semis)
+  return { ...plain, bass: { pc, name: name ?? spell(c.rootName, semis, own ? ((own[1] - 1) % 7) + 1 : BASS_DEGREE[semis]) } }
+}
 
-/** Every pitch class in the chord. */
+/** The chord without its bass note: C/B → C. */
+export const withoutBass = (c: Chord): Chord => (c.bass ? { root: c.root, quality: c.quality, rootName: c.rootName } : c)
+
+/** "F♯m7" style name, as written; slash chords as "C/B". */
+export const chordName = (c: Chord) => c.rootName + c.quality.suffix + (c.bass ? `/${c.bass.name}` : '')
+
+/** "F♯ minor seventh", "C major over B". */
+export const chordLongName = (c: Chord) => `${c.rootName} ${c.quality.name}${c.bass ? ` over ${c.bass.name}` : ''}`
+
+/** Every pitch class in the chord (a slash chord's bass included). */
 export function chordPcs(c: Chord): number[] {
-  return c.quality.tones.map(([s]) => mod12(c.root + s))
+  const pcs = c.quality.tones.map(([s]) => mod12(c.root + s))
+  return c.bass && !pcs.includes(c.bass.pc) ? [...pcs, c.bass.pc] : pcs
 }
 
 /** Pitch classes a voicing must contain. */
 export function requiredPcs(c: Chord): number[] {
   const opt = c.quality.optional ?? []
-  return c.quality.tones.filter(([s]) => !opt.includes(s)).map(([s]) => mod12(c.root + s))
+  const pcs = c.quality.tones.filter(([s]) => !opt.includes(s)).map(([s]) => mod12(c.root + s))
+  return c.bass && !pcs.includes(c.bass.pc) ? [...pcs, c.bass.pc] : pcs
 }
 
-/** The chord's notes, spelled properly, with their interval labels: [["A","1"],["C#","3"],["E","5"]]. */
+/** The chord's notes, spelled properly, with their interval labels: [["A","1"],["C#","3"],["E","5"]]. A bass from outside the chord comes last. */
 export function spelledTones(c: Chord): { note: string; interval: string; pc: number }[] {
-  return c.quality.tones.map(([s, d]) => ({ note: spell(c.rootName, s, d), interval: intervalLabel(s, d), pc: mod12(c.root + s) }))
+  const tones = c.quality.tones.map(([s, d]) => ({ note: spell(c.rootName, s, d), interval: intervalLabel(s, d), pc: mod12(c.root + s) }))
+  if (!c.bass || tones.some((t) => t.pc === c.bass!.pc)) return tones
+  const b = parseNote(c.bass.name)
+  const r = parseNote(c.rootName)
+  const degree = b && r ? ((b.letter - r.letter + 7) % 7) + 1 : BASS_DEGREE[mod12(c.bass.pc - c.root)]
+  return [...tones, { note: c.bass.name, interval: intervalLabel(mod12(c.bass.pc - c.root), degree), pc: c.bass.pc }]
 }
 
 export function intervalLabel(semitones: number, degree: number): string {
@@ -141,16 +175,20 @@ export function intervalLabel(semitones: number, degree: number): string {
   return (diff > 0 ? '♯'.repeat(diff) : '♭'.repeat(-diff)) + shown
 }
 
-/** Read a typed chord name: "Bm7", "f#", "Ebmaj7", "Asus", "C/G" (the bass is ignored). */
+/** Read a typed chord name: "Bm7", "f#", "Ebmaj7", "Asus", "C/G". */
 export function parseChord(input: string): Chord | null {
-  const m = /^\s*([A-Ga-g](?:[#♯b♭])?)\s*([^/\s]*)\s*(?:\/.*)?$/.exec(input)
+  const m = /^\s*([A-Ga-g](?:[#♯b♭])?)\s*([^/\s]*)\s*(?:\/\s*([A-Ga-g][#♯b♭]?)\s*)?$/.exec(input)
   if (!m) return null
   // "Bb" could be B-flat, or B with suffix "b": prefer the note reading.
   const note = parseNote(m[1])
   if (!note) return null
   const q = findQuality(m[2])
   if (!q) return null
-  return makeChord(note.pc, q.id, note.name)
+  const c = makeChord(note.pc, q.id, note.name)
+  if (!m[3]) return c
+  const bass = parseNote(m[3])
+  if (!bass) return null
+  return withBass(c, bass.pc, bass.name.charAt(0).toUpperCase() + bass.name.slice(1))
 }
 
 function norm(s: string) {

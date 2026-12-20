@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { GROUPS, makeChord, chordId, chordName, QUALITIES, type Chord } from '../lib/theory/chords'
 import type { LibraryChord } from '../lib/theory/library'
 import { pretty } from '../lib/theory/notes'
-import type { LibraryMode } from '../lib/display'
+import { scrollToCurrent, type LibraryMode } from '../lib/display'
 
 interface Props {
   mode: LibraryMode
@@ -23,9 +23,7 @@ const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 export function Library({ mode, onMode, useful, current, onPick }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const currentId = chordId(current)
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [currentId, mode])
+  useEffect(() => scrollToCurrent(list.current), [currentId, mode])
 
   return (
     <>
