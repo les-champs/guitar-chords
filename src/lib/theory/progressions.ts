@@ -271,9 +271,14 @@ const effortOf = (v: Voicing | undefined, known?: Set<string>, c?: Chord) => (v 
  * you use easier shapes. Best first. Chords you already know count as easier.
  */
 export function fingerings(prog: { numerals: string[]; minor?: boolean }, key: number, known?: Set<string>, maxCapo = 7): Fingering[] {
+  return fingeringsWith((capo) => chordsIn(prog, key - capo), known, maxCapo)
+}
+
+/** The same, for any chords: `shapesAt(capo)` gives the shapes to hold with that capo on. */
+export function fingeringsWith(shapesAt: (capo: number) => Chord[], known?: Set<string>, maxCapo = 7): Fingering[] {
   const out: Fingering[] = []
   for (let capo = 0; capo <= maxCapo; capo++) {
-    const shapes = chordsIn(prog, key - capo)
+    const shapes = shapesAt(capo)
     const uniq = uniqueChords(shapes)
     const easy = new Map(uniq.map((c) => [chordName(c), easyShape(c)]))
     const voicings = shapes.map((c) => easy.get(chordName(c))!)

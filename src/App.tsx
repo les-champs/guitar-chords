@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
+import { NotebookList, NotebookScreen, NotebookSide } from './components/Notebook'
 import { ProgressSide } from './components/ProgressSide'
 import { ProgressionList, ProgressionScreen, ProgressionSide } from './components/Progressions'
 import { Queue } from './components/Queue'
@@ -13,19 +14,21 @@ import { StatsView } from './components/StatsView'
 import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
+import { addSaved, writeNew, findChord, findProg, removeSaved, restoreSaved, savedTitle, useNotebook } from './lib/notebook'
+import { showToast } from './lib/toast'
 import { listOrder, type LibraryMode } from './lib/display'
 import { stepLabel } from './lib/session'
 import { COMMON_KEYS, COMMON_MINOR_KEYS, keyName, numeralsText, progressionById, PROGRESSIONS } from './lib/theory/progressions'
 import { useData, useTodaySession } from './lib/useData'
 import { pick, strum } from './lib/audio/synth'
-import { chordFromId, chordId, chordLongName, makeChord, type Chord } from './lib/theory/chords'
+import { chordFromId, chordId, chordLongName, chordName, makeChord, type Chord } from './lib/theory/chords'
 import { allChords, usefulChords, voicingsFor } from './lib/theory/library'
 import { STANDARD, TUNINGS, tuningById, tuningLabel } from './lib/theory/tunings'
 import { voicingNotes } from './lib/theory/voicings'
 import { useStoredState } from './lib/useStoredState'
 
 /** Where you were: reopening the page puts you straight back here. */
-type View = 'today' | 'library' | 'songs' | 'stats'
+type View = 'today' | 'library' | 'songs' | 'notebook' | 'stats'
 
 interface Place {
   view: View
@@ -36,6 +39,8 @@ interface Place {
   prog: string
   progKey: number | null
   capo: number | null
+  /** Notebook: the entry you're looking at. */
+  saved: number | null
 }
 
 interface Settings {
@@ -51,12 +56,13 @@ interface Settings {
   mic: boolean
 }
 
-const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null }
+const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null }
 const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false }
 const VIEWS: { id: View; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'library', label: 'Chords' },
   { id: 'songs', label: 'Progressions' },
+  { id: 'notebook', label: 'Notebook' },
   { id: 'stats', label: 'Stats' },
 ]
 
@@ -75,6 +81,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [tuner, setTuner] = useState(false)
   const data = useData()
+  const notebook = useNotebook()
+  const savedItem = notebook?.find((s) => s.id === place.saved) ?? notebook?.[0]
   const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
   const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
@@ -100,6 +108,27 @@ export default function App() {
     if (!next) return
     const keep = place.progKey != null && !!next.minor === !!prog.minor
     update({ view: 'songs', prog: id, progKey: key ?? (keep ? place.progKey : null), capo: null })
+  }
+
+  const goSaved = (id: number | null) => update({ view: 'notebook', saved: id })
+
+  // Save to the notebook, or take back out: the chord shape on screen, or the progression in its key.
+  const savedChord = voicing ? findChord(notebook, chordId(chord), voicing.frets, tuning.id) : undefined
+  const savedProg = findProg(notebook, prog.id, progKey)
+  const toggleSave = async (what: 'chord' | 'prog') => {
+    const existing = what === 'chord' ? savedChord : savedProg
+    if (existing?.id) {
+      const gone = await removeSaved(existing.id)
+      if (gone) showToast(`Removed ${savedTitle(gone)} from your notebook.`, { label: 'Undo', run: () => void restoreSaved(gone) })
+      return
+    }
+    if (what === 'chord' && !voicing) return
+    const id =
+      what === 'chord'
+        ? await addSaved({ kind: 'chord', chord: chordId(chord), frets: voicing!.frets, tuning: tuning.id, title: chordName(named) })
+        : await addSaved({ kind: 'prog', prog: prog.id, key: progKey, capo: place.capo })
+    const name = what === 'chord' ? chordName(named) : prog.name
+    showToast(`Saved ${name} to your notebook.`, { label: 'Open', run: () => goSaved(id) })
   }
 
   const doStrum = (how: 'down' | 'up' | 'arp') => {
@@ -131,6 +160,7 @@ export default function App() {
       else if (k === 'Escape' && help) setHelp(false)
       else if (k === 't' && view !== 'today') setTuner(true)
       else if (view !== 'library') return
+      else if (k === 's') void toggleSave('chord')
       else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
       else if (k === 'a') doStrum('arp')
@@ -149,7 +179,7 @@ export default function App() {
 
   const go = (v: View) => update({ view: v })
   const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'songs progressions library play along run' : 'chords library', run: () => go(v.id) })),
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'songs progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : 'chords library', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -158,6 +188,10 @@ export default function App() {
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
     { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
+    ...(view === 'library' && voicing ? [{ id: 'save-chord', title: savedChord ? 'Remove this shape from my notebook' : 'Save this chord shape to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('chord') }] : []),
+    ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('prog') }] : []),
+    { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
+    ...(notebook ?? []).map((n) => ({ id: `saved-${n.id}`, title: `Notebook: ${savedTitle(n)}`, words: 'notebook saved mine ' + (n.note ?? ''), run: () => goSaved(n.id!) })),
     ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? []), ...p.songs].join(' ') + ' song', run: () => goProg(p.id) })),
     { id: 'tuner', title: 'Tuner', keys: view === 'today' ? undefined : 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
     { id: 'mic', title: settings.mic ? 'Stop using the mic in sessions' : 'Use the mic to check what I play', words: 'microphone listen play it', run: () => set({ mic: !settings.mic }) },
@@ -174,6 +208,8 @@ export default function App() {
         ? `${data?.progress.length ?? 0} chords learned · streak ${data?.streak ?? 0}`
         : view === 'songs'
           ? `${prog.name.toLowerCase()} in ${keyName(progKey, prog.minor)} · ${numeralsText(prog, ' ')}`
+        : view === 'notebook'
+          ? `notebook · ${notebook?.length ?? 0} kept${savedItem ? ` · ${savedTitle(savedItem).toLowerCase()}` : ''}`
         : !settings.daily
           ? `free practice · streak ${data?.streak ?? 0}`
           : step
@@ -181,9 +217,13 @@ export default function App() {
             : `done for today · streak ${data?.streak ?? 0}`
   const hints =
     view === 'library'
-      ? 'space hear · ←→ shape · ↑↓ chord · T tuner · ⌘K search · ? keys'
+      ? 'space hear · ←→ shape · ↑↓ chord · S save · T tuner · ⌘K search · ? keys'
       : view === 'songs'
-        ? 'space play · ←→ key · ↑↓ tempo · V version · [ ] next · F find · R run'
+        ? 'space play · ←→ key · ↑↓ tempo · V version · [ ] next · F find · R run · S save'
+        : view === 'notebook'
+          ? savedItem?.kind === 'chord'
+            ? 'space hear · ↑↓ entry · O open · W write · ⌘K search'
+            : `space play · ←→ key · ↑↓ entry · ${savedItem?.kind === 'own' ? 'E edit' : 'C copy · O open'} · W write`
         : view === 'stats'
           ? 'T tuner · ⌘K search · ? keys'
           : '⌘K search · ? keys'
@@ -217,6 +257,8 @@ export default function App() {
           <>
             <ProgressionList current={prog} onPick={goProg} />
           </>
+        ) : view === 'notebook' ? (
+          <NotebookList items={notebook} current={savedItem} onPick={goSaved} />
         ) : (
           <Queue record={session} data={data} daily={settings.daily} />
         )}
@@ -234,6 +276,8 @@ export default function App() {
           intervals={settings.intervals}
           onToggleNeck={() => set({ neck: !settings.neck })}
           onToggleIntervals={() => set({ intervals: !settings.intervals })}
+          saved={!!savedChord}
+          onSave={() => void toggleSave('chord')}
           onStrum={doStrum}
           onPluck={pluckString}
         />
@@ -260,6 +304,23 @@ export default function App() {
           onKey={(pc) => update({ progKey: pc, capo: null })}
           onCapo={(capo) => update({ capo })}
           onPick={goProg}
+          saved={!!savedProg}
+          onSave={() => void toggleSave('prog')}
+        />
+      )}
+      {view === 'notebook' && (
+        <NotebookScreen
+          item={savedItem}
+          data={data}
+          lefty={settings.lefty}
+          onPick={goSaved}
+          onOpenChord={(c, frets, t) => {
+            const vs = chordFromId(c) ? voicingsFor(chordFromId(c)!, tuningById(t) ?? STANDARD) : []
+            const i = vs.findIndex((v) => v.frets.join() === frets.join())
+            if (t !== settings.tuning) set({ tuning: t })
+            update({ view: 'library', chord: c, shape: Math.max(0, i) })
+          }}
+          onOpenProg={(id, key) => goProg(id, key)}
         />
       )}
       {view === 'stats' && <StatsView data={data} />}
@@ -268,6 +329,8 @@ export default function App() {
         <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
       ) : view === 'songs' ? (
         <ProgressionSide prog={prog} keyPc={progKey} data={data} onPick={goProg} />
+      ) : view === 'notebook' ? (
+        <NotebookSide item={savedItem} items={notebook} onPick={goSaved} />
       ) : (
         <ProgressSide data={data} />
       )}

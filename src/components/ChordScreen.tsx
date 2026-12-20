@@ -5,6 +5,7 @@ import type { Voicing } from '../lib/theory/voicings'
 import { shapeTag, shortShape } from '../lib/display'
 import { ChordDiagram } from './ChordDiagram'
 import { Fretboard } from './Fretboard'
+import { SaveKey } from './SaveKey'
 
 interface Props {
   chord: Chord
@@ -17,6 +18,9 @@ interface Props {
   intervals: boolean
   onToggleNeck: () => void
   onToggleIntervals: () => void
+  /** Whether this shape is in your notebook; Save adds it or takes it out. */
+  saved: boolean
+  onSave: () => void
   onStrum: (how: 'down' | 'up' | 'arp') => void
   onPluck: (string: number, fret?: number) => void
 }
@@ -98,6 +102,7 @@ export function ChordScreen(p: Props) {
         <button className={`key${p.neck ? ' on' : ''}`} aria-pressed={p.neck} onClick={p.onToggleNeck}>
           All notes <kbd>N</kbd>
         </button>
+        <SaveKey saved={p.saved} onSave={p.onSave} disabled={!v} />
       </div>
     </section>
   )

@@ -513,3 +513,43 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
   .run-now { grid-template-columns: minmax(0, 1fr); }
   .prog-keys .roots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+/* Notebook: chords and progressions you keep for songwriting. */
+.save-key { min-width: 104px; }
+.save-key.on { color: #ffb59c; background: #3f332e; }
+.note-new { flex: none; justify-content: center; }
+.note-empty { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; }
+.note-mark { display: inline-block; width: 18px; color: var(--muted); font-size: 12px; }
+.note-row[aria-current='true'] .note-mark { color: var(--lamp); }
+.note-row[aria-current='true'] .prog-row-name::before { display: none; }
+.note-row .row-sub, .note-row[aria-current='true'] .row-sub { padding-left: 18px; }
+.note-blank { display: grid; place-items: center; }
+.note-diagram { min-height: 260px; }
+.note-editor { display: flex; flex-direction: column; gap: 8px; }
+.note-field { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 10px; }
+.note-input {
+  min-height: 40px; padding: 0 12px; border: 0; border-radius: 9px; outline: none;
+  background: var(--lcd); color: var(--lcd-ink); font-size: 15px; box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7);
+}
+.note-input.mono { font-family: var(--mono); }
+.note-input::placeholder { color: var(--lcd-dim); font: 13px var(--sans); }
+.note-input:focus { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px var(--lamp); }
+.note-input[aria-invalid='true'] { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px #c4482a; }
+.note-bad { color: #ffb59c; }
+.note-editor .fine { padding-left: 74px; }
+.note-transpose { display: flex; flex-direction: column; gap: 4px; flex: 1 1 300px; }
+.note-shift { min-width: 130px; font-size: 14px; }
+.note-text {
+  width: 100%; resize: vertical; min-height: 140px; padding: 10px 12px; border: 0; border-radius: 9px; outline: none;
+  background: var(--lcd); color: var(--lcd-ink); font: 14px/1.5 var(--sans); box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7);
+}
+.note-text::placeholder { color: var(--lcd-dim); }
+.note-text:focus { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px var(--lamp); }
+.note-actions { display: flex; gap: 6px; align-items: center; }
+.note-palette { margin: 0; font-size: 14px; line-height: 1.7; word-spacing: 4px; }
+/* Five views: two rows of tabs (three, then two), each as wide as its label needs. */
+.seg.views { display: flex; flex-wrap: wrap; }
+.seg.views button { flex: 1 1 auto; padding: 7px 6px; white-space: nowrap; }
+.seg.views button:nth-child(4) { flex-basis: 40%; }
+.seg.views button:nth-child(5) { flex-basis: 40%; }
+.note-stage { grid-template-rows: auto minmax(0, 1fr); }

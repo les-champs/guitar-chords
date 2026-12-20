@@ -32,6 +32,7 @@ import { scrollToCurrent } from '../lib/display'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
 import { RunStep } from './session/RunStep'
+import { SaveKey } from './SaveKey'
 
 /** The first few bars, for a list row. */
 const preview = (p: Progression) => {
@@ -139,6 +140,9 @@ interface ScreenProps {
   onCapo: (capo: number | null) => void
   /** Switch to another progression or version (keeping the key when it's the same kind). */
   onPick: (id: string) => void
+  /** Whether this progression, in this key, is in your notebook; Save adds it or takes it out. */
+  saved: boolean
+  onSave: () => void
 }
 
 const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5] // round the circle of fifths
@@ -147,7 +151,7 @@ const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5] // round the circle of f
 const sounding = (frets: number[], capo: number) => voicingNotes(frets, STANDARD).map((n) => (n == null ? null : n + capo))
 
 /** Middle panel: the progression in a key, its versions, play-along, and the run test. */
-export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey, onCapo, onPick }: ScreenProps) {
+export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey, onCapo, onPick, saved, onSave }: ScreenProps) {
   const known = useMemo(() => new Set(data ? learned(data.progress).map((i) => i.name) : []), [data])
   const options = useMemo(() => fingerings(prog, keyPc, known), [prog, keyPc, known])
   const fing = (capo != null ? options.find((o) => o.capo === capo) : undefined) ?? options[0]
@@ -202,6 +206,7 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
     else if (k === 'ArrowDown' || k === '-') setBpm((b) => Math.max(30, b - 4))
     else if (k === 'ArrowRight') onKey(ALL_KEYS[(ALL_KEYS.indexOf(keyPc) + 1) % 12])
     else if (k === 'ArrowLeft') onKey(ALL_KEYS[(ALL_KEYS.indexOf(keyPc) + 11) % 12])
+    else if (k === 's') onSave()
     else if (k === 'v') stepVersion(1)
     else if (k === 'V') stepVersion(-1)
     else if (k === ']' || k === '[') {
@@ -337,6 +342,7 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
         >
           Progression run <kbd>R</kbd>
         </button>
+        <SaveKey saved={saved} onSave={onSave} />
       </div>
     </section>
   )

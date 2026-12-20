@@ -56,10 +56,39 @@ export interface SessionRecord {
   finishedAt?: number
 }
 
+/**
+ * Something you kept in your notebook for songwriting: a chord shape, a progression
+ * from the library in a key, or a progression you wrote yourself.
+ */
+export interface Saved {
+  id?: number
+  kind: 'chord' | 'prog' | 'own'
+  /** Chord: its id ("9:m7"), the shape's frets, and the tuning it was saved in. */
+  chord?: string
+  frets?: number[]
+  tuning?: string
+  /** Library progression: which one ("pop", "pop~walk"), in which key. */
+  prog?: string
+  key?: number
+  /** Progressions: the capo you picked, or null/absent for the easiest. */
+  capo?: number | null
+  /** Your own progression: the chords as you typed them, bars split by spaces ("Am F C,G G"). */
+  chords?: string
+  /** Your own progression: how many semitones you've moved it from how you typed it. */
+  shift?: number
+  /** Your name for it (own progressions; others show their own name when empty). */
+  title?: string
+  note: string
+  /** Lower comes first. */
+  order: number
+  createdAt: number
+}
+
 class FretDB extends Dexie {
   progress!: Table<Progress, string>
   attempts!: Table<Attempt, number>
   sessions!: Table<SessionRecord, string>
+  saved!: Table<Saved, number>
   constructor() {
     super('fret')
     this.version(1).stores({
@@ -67,6 +96,7 @@ class FretDB extends Dexie {
       attempts: '++id, day, kind, pair, item',
       sessions: 'day',
     })
+    this.version(2).stores({ saved: '++id, order' })
   }
 }
 
@@ -119,22 +149,31 @@ export interface Backup {
   progress: Progress[]
   attempts: Attempt[]
   sessions: SessionRecord[]
+  /** Your notebook (backups made before it existed have none). */
+  saved?: Saved[]
 }
 
 export async function exportAll(): Promise<Backup> {
-  const [progress, attempts, sessions] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray()])
-  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions }
+  const [progress, attempts, sessions, saved] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray(), db.saved.toArray()])
+  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions, saved }
 }
 
-/** Replace everything with a backup. Dates come back from JSON as text, so turn them into dates again. */
+/**
+ * Replace everything with a backup. Dates come back from JSON as text, so turn them into dates again.
+ * A backup from before the notebook existed leaves the notebook as it is.
+ */
 export async function importAll(data: unknown) {
   const b = data as Partial<Backup>
   if (b?.app !== 'fret' || !Array.isArray(b.progress) || !Array.isArray(b.attempts)) throw new Error('This file is not a Fret backup.')
   const progress = b.progress.map((p) => ({ ...p, due: new Date(p.due), last_review: p.last_review ? new Date(p.last_review) : undefined }))
-  await db.transaction('rw', db.progress, db.attempts, db.sessions, async () => {
+  await db.transaction('rw', [db.progress, db.attempts, db.sessions, db.saved], async () => {
     await Promise.all([db.progress.clear(), db.attempts.clear(), db.sessions.clear()])
     await db.progress.bulkPut(progress)
     await db.attempts.bulkPut(b.attempts!)
     await db.sessions.bulkPut(b.sessions ?? [])
+    if (Array.isArray(b.saved)) {
+      await db.saved.clear()
+      await db.saved.bulkPut(b.saved)
+    }
   })
 }
