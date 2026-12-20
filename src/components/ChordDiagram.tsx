@@ -17,6 +17,8 @@ interface Props {
   onPluck?: (string: number) => void
   /** Show the interval (1, 3, 5) under each string instead of the note name. */
   intervals?: boolean
+  /** Leave out the note names under the strings and the root rings (for quizzes). */
+  hideNotes?: boolean
 }
 
 const W = 260
@@ -26,17 +28,17 @@ const Y0 = 62
 const ROW = 46
 
 /** A classic vertical chord chart: strings up and down, the nut at the top, dots with finger numbers. */
-export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals }: Props) {
+export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals, hideNotes }: Props) {
   const { frets, fingers, barre } = voicing
   const { start, rows } = fretWindow(frets)
   const n = frets.length
   const x = (s: number) => X0 + (lefty ? n - 1 - s : s) * STEP
   const yMid = (f: number) => Y0 + (f - start + 0.5) * ROW
   const bottom = Y0 + rows * ROW
-  const H = compact ? bottom + 10 : bottom + 64
+  const H = compact || hideNotes ? bottom + 10 : bottom + 64
   const tones = spelledTones(chord)
-  const nameOf = (midi: number) => tones.find((t) => t.pc === mod12(midi))
-  const label = `${chord.rootName}${chord.quality.suffix} chord diagram, frets ${frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`
+  const nameOf = (midi: number) => (hideNotes ? undefined : tones.find((t) => t.pc === mod12(midi)))
+  const label = `${hideNotes ? 'Mystery' : chord.rootName + chord.quality.suffix} chord diagram, frets ${frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`
 
   return (
     <svg className={`diagram${compact ? ' compact' : ''}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
@@ -99,6 +101,7 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
 
       {/* Note names under each string, and click targets for plucking */}
       {!compact &&
+        !hideNotes &&
         frets.map((f, s) => {
           const t = f >= 0 ? nameOf(tuning.notes[s] + f) : undefined
           return (

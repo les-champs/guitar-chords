@@ -11,7 +11,13 @@ npm run dev
 
 Then open the address it prints (http://localhost:5173 or similar).
 
-## What's here (step 1 of the plan)
+## What's here (steps 1–2 of the plan)
+
+- **Today**: a daily session of about 10 minutes, planned for you: chords due for review, a new chord when you're ready for it, a one-minute changes drill, and a name-the-chord quiz (from the diagram, or by ear). Turn it off in Settings for free practice, where you pick the drill.
+- **Learning path**: 46 chords in 8 stages, from Em and Am through barres to jazzier colours. A new chord unlocks when the chords you have are steady and your latest pair reaches its changes-per-minute target.
+- **Memory**: reviews are spaced with FSRS, so a chord you know well comes back less often.
+- **Stats**: chords learned, streak, changes per minute over time for each pair, quiz scores, and a practice calendar.
+- **Your data** stays in this browser. Settings has backup download and restore.
 
 - **Library**: the most useful chords in the order they're usually learned (open chords first, then barres and colour chords), or every chord type for all 12 roots.
 - **Shapes**: about 120 hand-checked chart shapes for standard tuning, plus a generator that works out playable shapes for any chord in any tuning (drop D, DADGAD, open G …).

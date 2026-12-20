@@ -2,9 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
-import { listOrder, type LibraryMode } from './lib/display'
+import { ProgressSide } from './components/ProgressSide'
+import { Queue } from './components/Queue'
+import { PracticeView, SessionView } from './components/session/SessionView'
+import { Settings as SettingsDialog } from './components/Settings'
 import { Shortcuts } from './components/Shortcuts'
 import { Side } from './components/Side'
+import { StatsView } from './components/StatsView'
+import { Toasts } from './components/Toasts'
+import { backupReminder, downloadBackup } from './lib/backup'
+import { listOrder, type LibraryMode } from './lib/display'
+import { stepLabel } from './lib/session'
+import { useData, useTodaySession } from './lib/useData'
 import { pick, strum } from './lib/audio/synth'
 import { chordFromId, chordId, chordLongName, makeChord, type Chord } from './lib/theory/chords'
 import { allChords, usefulChords, voicingsFor } from './lib/theory/library'
@@ -13,7 +22,10 @@ import { voicingNotes } from './lib/theory/voicings'
 import { useStoredState } from './lib/useStoredState'
 
 /** Where you were: reopening the page puts you straight back here. */
+type View = 'today' | 'library' | 'stats'
+
 interface Place {
+  view: View
   chord: string
   shape: number
   mode: LibraryMode
@@ -26,10 +38,17 @@ interface Settings {
   /** Show 1 3 5 under the strings instead of note names. */
   intervals: boolean
   tuning: string
+  /** The daily session; off means free practice. */
+  daily: boolean
 }
 
-const START: Place = { chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful' }
-const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard' }
+const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful' }
+const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true }
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'library', label: 'Library' },
+  { id: 'stats', label: 'Stats' },
+]
 
 const typing = (e: KeyboardEvent) => {
   const t = e.target as HTMLElement | null
@@ -37,11 +56,16 @@ const typing = (e: KeyboardEvent) => {
 }
 
 export default function App() {
-  const [place, setPlace] = useStoredState<Place>('place', START)
+  const [storedPlace, setPlace] = useStoredState<Place>('place', START)
+  const place = { ...START, ...storedPlace }
   const [storedSettings, setSettings] = useStoredState<Settings>('settings', DEFAULTS)
   const settings = { ...DEFAULTS, ...storedSettings }
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const data = useData()
+  const session = useTodaySession(settings.daily, data)
+  const view = place.view
 
   const chord: Chord = chordFromId(place.chord) ?? chordFromId(START.chord)!
   const tuning = tuningById(settings.tuning) ?? STANDARD
@@ -69,7 +93,7 @@ export default function App() {
     if (f >= 0) pick(tuning.notes[s] + f, s)
   }
 
-  const step = (dir: 1 | -1) => {
+  const stepChord = (dir: 1 | -1) => {
     const order = listOrder(place.mode, useful, chord)
     const i = order.indexOf(chordId(chord))
     const next = order[(i + dir + order.length) % order.length]
@@ -83,20 +107,21 @@ export default function App() {
         setPalette((p) => !p)
         return
       }
-      if (palette || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (palette || showSettings || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
-      if (k === ' ' || k === 'p') doStrum('down')
+      if (k === '/') setPalette(true)
+      else if (k === '?') setHelp((h) => !h)
+      else if (k === 'Escape' && help) setHelp(false)
+      else if (view !== 'library') return
+      else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
       else if (k === 'a') doStrum('arp')
       else if (k === 'ArrowRight') goShape(shape + 1)
       else if (k === 'ArrowLeft') goShape(shape - 1)
-      else if (k === 'ArrowDown') step(1)
-      else if (k === 'ArrowUp') step(-1)
+      else if (k === 'ArrowDown') stepChord(1)
+      else if (k === 'ArrowUp') stepChord(-1)
       else if (k === 'n') set({ neck: !settings.neck })
       else if (k === 'i') set({ intervals: !settings.intervals })
-      else if (k === '/') setPalette(true)
-      else if (k === '?') setHelp((h) => !h)
-      else if (k === 'Escape') setHelp(false)
       else return
       e.preventDefault()
     }
@@ -104,7 +129,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const go = (v: View) => update({ view: v })
   const actions: Action[] = [
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : 'chords', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -112,37 +139,93 @@ export default function App() {
     { id: 'intervals', title: settings.intervals ? 'Show note names under the strings' : 'Show intervals (1 3 5) under the strings', keys: 'I', words: 'theory degrees', run: () => set({ intervals: !settings.intervals }) },
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
+    { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
+    { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
+    { id: 'backup', title: 'Download a backup', words: 'export save', run: () => void downloadBackup() },
     { id: 'keys', title: 'Keyboard shortcuts', keys: '?', words: 'help', run: () => setHelp(true) },
   ]
 
+  const step = session ? session.steps[session.index] : undefined
+  const status =
+    view === 'library'
+      ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
+      : view === 'stats'
+        ? `${data?.progress.length ?? 0} chords learned · streak ${data?.streak ?? 0}`
+        : !settings.daily
+          ? `free practice · streak ${data?.streak ?? 0}`
+          : step
+            ? `next: ${stepLabel(step).what.toLowerCase()} ${stepLabel(step).detail} · streak ${data?.streak ?? 0}`
+            : `done for today · streak ${data?.streak ?? 0}`
+  const hints = view === 'library' ? 'space hear · ←→ shape · ↑↓ chord · ⌘K search · ? keys' : '⌘K search · ? keys'
+  const overdue = backupReminder(data?.attempts.length ? Math.min(...data.attempts.map((a) => a.at)) : undefined)
+
   return (
     <div className="app">
-      <Library mode={place.mode} onMode={(mode) => update({ mode })} useful={useful} current={named} onPick={goChord} />
-      <ChordScreen
-        chord={named}
-        voicings={voicings}
-        shape={shape}
-        onShape={goShape}
-        tuning={tuning}
-        lefty={settings.lefty}
-        neck={settings.neck}
-        intervals={settings.intervals}
-        onToggleNeck={() => set({ neck: !settings.neck })}
-        onToggleIntervals={() => set({ intervals: !settings.intervals })}
-        onStrum={doStrum}
-        onPluck={pluckString}
-      />
-      <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} />
+      <section className="mod left" aria-label="Navigation">
+        <div className="mod-head">
+          <span className="brand">Fret</span>
+          <button className="key small gear" onClick={() => setShowSettings(true)} aria-label={overdue ? 'Settings (backup due)' : 'Settings'}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-.1-1.2 2-1.6-2-3.4-2.4 1a8 8 0 0 0-2-1.2L15 3h-4l-.4 2.6a8 8 0 0 0-2 1.2l-2.5-1-2 3.4 2 1.6a8 8 0 0 0 0 2.4l-2 1.6 2 3.4 2.5-1a8 8 0 0 0 2 1.2L11 21h4l.4-2.6a8 8 0 0 0 2-1.2l2.5 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            </svg>
+            {overdue && <span className="dot" />}
+          </button>
+        </div>
+        <div className="seg views" role="tablist" aria-label="View">
+          {VIEWS.map((v) => (
+            <button key={v.id} role="tab" aria-selected={view === v.id} onClick={() => go(v.id)}>
+              {v.id === 'today' && !settings.daily ? 'Practice' : v.label}
+            </button>
+          ))}
+        </div>
+        {view === 'library' ? (
+          <Library mode={place.mode} onMode={(mode) => update({ mode })} useful={useful} current={named} onPick={goChord} />
+        ) : (
+          <Queue record={session} data={data} daily={settings.daily} />
+        )}
+      </section>
+
+      {view === 'library' && (
+        <ChordScreen
+          chord={named}
+          voicings={voicings}
+          shape={shape}
+          onShape={goShape}
+          tuning={tuning}
+          lefty={settings.lefty}
+          neck={settings.neck}
+          intervals={settings.intervals}
+          onToggleNeck={() => set({ neck: !settings.neck })}
+          onToggleIntervals={() => set({ intervals: !settings.intervals })}
+          onStrum={doStrum}
+          onPluck={pluckString}
+        />
+      )}
+      {view === 'today' &&
+        (!data ? (
+          <section className="mod screen" aria-busy="true" />
+        ) : !settings.daily ? (
+          <PracticeView data={data} lefty={settings.lefty} />
+        ) : session ? (
+          <SessionView record={session} data={data} lefty={settings.lefty} onLibrary={() => go('library')} />
+        ) : (
+          <section className="mod screen" aria-busy="true" />
+        ))}
+      {view === 'stats' && <StatsView data={data} />}
+
+      {view === 'library' ? <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} /> : <ProgressSide data={data} />}
 
       <footer className="lcd status mono">
         <button className="status-cmd" onClick={() => setPalette(true)}>
-          <span className="prompt">›</span> {chordLongName(named)} · shape {shape + 1} of {voicings.length} · {tuning.name.toLowerCase()} tuning
+          <span className="prompt">›</span> {status}
         </button>
-        <span className="status-keys">space hear · ←→ shape · ↑↓ chord · ⌘K search · ? keys</span>
+        <span className="status-keys">{hints}</span>
       </footer>
 
-      {palette && <CommandPalette chords={all} actions={actions} onPick={(c) => goChord(chordId(c))} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette chords={all} actions={actions} onPick={(c) => update({ chord: chordId(c), shape: 0, view: 'library' })} onClose={() => setPalette(false)} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
+      {showSettings && <SettingsDialog daily={settings.daily} lefty={settings.lefty} onDaily={(daily) => set({ daily })} onLefty={(lefty) => set({ lefty })} onClose={() => setShowSettings(false)} />}
+      <Toasts />
     </div>
   )
 }

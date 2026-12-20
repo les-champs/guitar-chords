@@ -19,7 +19,7 @@ const TIERS = [
 ]
 const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 
-/** Left panel: the most useful chords in learning order, or every chord by root and type. */
+/** Library list (left panel): the most useful chords in learning order, or every chord by root and type. */
 export function Library({ mode, onMode, useful, current, onPick }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const currentId = chordId(current)
@@ -28,10 +28,10 @@ export function Library({ mode, onMode, useful, current, onPick }: Props) {
   }, [currentId, mode])
 
   return (
-    <section className="mod library" aria-label="Chord library">
+    <>
       <div className="mod-head">
-        <span className="brand">Fret</span>
-        <div className="seg" role="tablist" aria-label="Which chords to list">
+        <span className="lbl">Chords</span>
+        <div className="seg small" role="tablist" aria-label="Which chords to list">
           <button role="tab" aria-selected={mode === 'useful'} onClick={() => onMode('useful')}>
             Useful
           </button>
@@ -87,6 +87,6 @@ export function Library({ mode, onMode, useful, current, onPick }: Props) {
               </div>
             ))}
       </div>
-    </section>
+    </>
   )
 }
