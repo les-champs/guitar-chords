@@ -102,6 +102,23 @@ describe('the shapes you pick for your own progression', () => {
     expect(chordName(seq.heard[0])).toBe('Bm')
     expect(seq.options[0].voicings[0].frets).toEqual([7, 9, 9, 7, 7, 7])
   })
+  it('keeps your exact open-string shapes in another key, with a capo', async () => {
+    // Am as 002210 can't slide up the neck: up 2 frets it stays 002210 with capo 2, never a generated Bm.
+    const id = await addSaved({ kind: 'own', chords: 'C Am G7', shapes: [[-1, 3, 5, 5, 5, 3], [0, 0, 2, 2, 1, 0], null], shift: 2 })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.mine).toBe(true)
+    expect(seq.heard.map(chordName)).toEqual(['D', 'Bm', 'A7'])
+    expect(seq.options[0].capo).toBe(2)
+    expect(seq.options[0].voicings[0].frets).toEqual([-1, 3, 5, 5, 5, 3])
+    expect(seq.options[0].voicings[1].frets).toEqual([0, 0, 2, 2, 1, 0])
+    expect(seq.options[0].shapes.map(chordName)).toEqual(['C', 'Am', 'G7'])
+    expect(seq.options.filter((o) => o.capo === 2)).toHaveLength(1)
+  })
+  it('keeps your exact shape when you change it, and shows the change', async () => {
+    const id = await addSaved({ kind: 'own', chords: 'G7', shapes: [[3, 5, 3, 4, 3, 3]] })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.options[0].voicings[0].frets).toEqual([3, 5, 3, 4, 3, 3])
+  })
   it('keeps the old behaviour when no shapes are picked', async () => {
     const id = await addSaved({ kind: 'own', chords: 'C G' })
     expect(sequenceOf((await db.saved.get(id))!)!.mine).toBe(false)

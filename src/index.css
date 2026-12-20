@@ -613,6 +613,15 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .own-chord { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 4px 5px 10px; border-radius: 7px; background: var(--key); box-shadow: inset 0 1px 0 var(--key-hi); }
 .own-name { font-weight: 500; font-size: 14px; }
 .own-frets { font-size: 11px; color: var(--muted); }
+.own-pick { all: unset; display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; border-radius: 5px; padding: 0 2px; }
+.own-pick:hover .own-name, .own-pick.on .own-name { color: var(--lamp); }
+.own-pick:focus-visible { outline: 2px solid var(--lamp); }
+.shape-picker { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 0 74px; outline: none; }
+.shape-picker-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.shape-picks { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 8px; }
+.shape-pick { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 96px; height: 146px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 8px; background: var(--well); cursor: pointer; }
+.shape-pick .diagram { flex: none; height: 96px; width: auto; max-width: 100%; }
+.shape-pick.on { box-shadow: inset 0 0 0 2px var(--lamp); }
 .own-x, .own-share { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 6px; border-radius: 5px; }
 .own-x:hover, .own-share:hover { color: var(--ink); background: #45464c; }
 .own-share { margin-left: -6px; }

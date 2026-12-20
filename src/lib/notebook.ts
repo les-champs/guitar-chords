@@ -123,7 +123,7 @@ export interface Sequence {
   labels: string[]
   heard: Chord[]
   options: Fingering[]
-  /** Your own progression: the first option uses the shapes you picked. */
+  /** Your own progression: the first option uses the exact shapes you picked (with a capo when they can't slide to the key). */
   mine?: boolean
 }
 
@@ -142,6 +142,9 @@ export function moveShape(frets: number[], shift: number): number[] | null {
   return null
 }
 
+/** The highest capo used to keep your exact open-string shapes in another key. */
+const MAX_OWN_CAPO = 9
+
 export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
   if (s.kind === 'prog') {
     const p = progressionById(s.prog ?? '')
@@ -156,16 +159,22 @@ export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
     const base = slots.map((x) => parseChord(x.numeral)!)
     const shift = s.shift ?? 0
     let options = fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)), known)
-    // The shapes you picked come first, with no capo (moved along the neck when you change key).
-    const picked = slots.map((_, i) => {
-      const f = s.shapes?.[i]
-      return f ? moveShape(f, shift) : null
-    })
-    const mine = picked.some(Boolean)
-    if (mine) {
-      const shapes = base.map((c) => shiftChord(c, shift))
-      const voicings = shapes.map((c, i) => (picked[i] ? voicingFrom(picked[i]!) : options.find((o) => o.capo === 0)?.voicings[i] ?? voicingsFor(c, undefined, 1)[0]))
-      if (voicings.every(Boolean)) options = [{ capo: 0, shapes, voicings, effort: -1 }, ...options.filter((o) => o.capo !== 0)]
+    // The shapes you picked come first. In another key they slide along the neck; when one
+    // can't slide (it has open strings), you keep your exact shapes and put a capo on instead.
+    const raw = slots.map((_, i) => s.shapes?.[i] ?? null)
+    const moved = raw.map((f) => (f ? moveShape(f, shift) : null))
+    const allSlide = raw.every((f, i) => !f || moved[i])
+    const capo = allSlide ? 0 : mod12(shift) <= MAX_OWN_CAPO ? mod12(shift) : -1
+    let mine = false
+    if (raw.some(Boolean) && capo >= 0) {
+      const frets = capo ? raw : moved
+      const shapes = base.map((c) => shiftChord(c, shift - capo))
+      const at = options.find((o) => o.capo === capo)
+      const voicings = shapes.map((c, i) => (frets[i] ? voicingFrom(frets[i]!) : (at?.voicings[i] ?? voicingsFor(c, undefined, 1)[0])))
+      if (voicings.every(Boolean)) {
+        options = [{ capo, shapes, voicings, effort: -1 }, ...options.filter((o) => o.capo !== capo)]
+        mine = true
+      }
     }
     return {
       bars: bars.length,

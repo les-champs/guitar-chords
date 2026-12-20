@@ -7,12 +7,12 @@ import { scrollToCurrent } from '../lib/display'
 import { addSaved, chordsText, writeNew, moveSaved, ownBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftText, updateSaved } from '../lib/notebook'
 import { learned } from '../lib/session'
 import { showToast } from '../lib/toast'
-import { chordId, chordLongName, chordName, type Chord } from '../lib/theory/chords'
-import { voicingsFor, type LibraryChord } from '../lib/theory/library'
+import { chordId, chordLongName, chordName, parseChord, type Chord } from '../lib/theory/chords'
+import { voicingFrom, voicingsFor, type LibraryChord } from '../lib/theory/library'
 import { mod12, pretty } from '../lib/theory/notes'
 import { BEATS_PER_BAR, keyName, knows, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
 import { STANDARD, tuningById } from '../lib/theory/tunings'
-import { voicingNotes } from '../lib/theory/voicings'
+import { voicingNotes, type Voicing } from '../lib/theory/voicings'
 import type { Data } from '../lib/useData'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
@@ -187,7 +187,7 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick, chords, shelf }:
           </button>
         )}
       </div>
-      {own && editing && <OwnEditor item={item} chords={chords} shelf={shelf} onDone={() => setEditing(false)} />}
+      {own && editing && <OwnEditor item={item} chords={chords} shelf={shelf} lefty={lefty} onDone={() => setEditing(false)} />}
       <div className="lcd stage prog-stage note-stage">
         <div className="stage-title">
           <h1>
@@ -256,7 +256,7 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick, chords, shelf }:
             <label className="capo">
               <span className="lbl">Capo</span>
               <select className="select" value={item.capo == null ? 'auto' : String(item.capo)} onChange={(e) => void updateSaved(item.id!, { capo: e.target.value === 'auto' ? null : Number(e.target.value) })}>
-                <option value="auto">{seq?.mine ? 'Your shapes (no capo)' : `Easiest (${options[0].capo ? `capo ${options[0].capo}` : 'none'})`}</option>
+                <option value="auto">{seq?.mine ? `Your shapes (${options[0].capo ? `capo ${options[0].capo}` : 'no capo'})` : `Easiest (${options[0].capo ? `capo ${options[0].capo}` : 'none'})`}</option>
                 {[...options]
                   .sort((a, b) => a.capo - b.capo)
                   .map((o) => (
@@ -317,14 +317,23 @@ const fretsText = (f: number[]) => f.map((x) => (x < 0 ? 'x' : x > 9 ? `(${x})` 
  * Name and chords of your own progression. Chords come from the finder (with the shape
  * you picked); × takes one out, ½ shares a bar with the chord before. Saves as you go.
  */
-function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: LibraryChord[]; shelf: Shelved[] | undefined; onDone: () => void }) {
+function OwnEditor({ item, chords, shelf, lefty, onDone }: { item: Saved; chords: LibraryChord[]; shelf: Shelved[] | undefined; lefty: boolean; onDone: () => void }) {
   const [title, setTitle] = useState(item.title ?? '')
+  /** The chord whose shape you're picking: a new bar, or (with `at`) a chord already in a bar. */
+  const [choosing, setChoosing] = useState<{ chord: Chord; at?: [number, number] } | null>(null)
   const bars = barsOf(item)
   const save = (next: Pick[][]) => {
     const kept = next.filter((b) => b.length)
     void updateSaved(item.id!, { chords: kept.map((b) => b.map((p) => p.name).join(',')).join(' '), shapes: kept.flat().map((p) => p.frets) })
   }
   const add = (p: Pick) => save([...bars, [p]])
+  const reshape = ([b, c]: [number, number], frets: number[]) => save(bars.map((bar, i) => (i === b ? bar.map((p, j) => (j === c ? { ...p, frets } : p)) : bar)))
+  const picked = (frets: number[]) => {
+    if (!choosing) return
+    if (choosing.at) reshape(choosing.at, frets)
+    else add({ name: chordName(choosing.chord), frets })
+    setChoosing(null)
+  }
   const remove = (b: number, c: number) => save(bars.map((bar, i) => (i === b ? bar.filter((_, j) => j !== c) : bar)))
   /** Join a bar's only chord onto the bar before (two chords share it), or give a shared chord its own bar again. */
   const share = (b: number, c: number) => {
@@ -378,8 +387,18 @@ function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: Libra
                         ½
                       </button>
                     )}
-                    <span className="own-name mono">{pretty(p.name)}</span>
-                    {p.frets && <span className="own-frets mono">{fretsText(p.frets)}</span>}
+                    <button
+                      className={`own-pick${choosing?.at?.[0] === b && choosing.at[1] === c ? ' on' : ''}`}
+                      onClick={() => {
+                        const chord = parseChord(p.name)
+                        if (chord) setChoosing({ chord, at: [b, c] })
+                      }}
+                      title="Pick a different shape for this chord"
+                      aria-label={`Change the shape of ${p.name}`}
+                    >
+                      <span className="own-name mono">{pretty(p.name)}</span>
+                      <span className="own-frets mono">{p.frets ? fretsText(p.frets) : 'easiest'}</span>
+                    </button>
                     <button className="own-x" onClick={() => remove(b, c)} aria-label={`Take out ${p.name}`} title="Take it out">
                       ×
                     </button>
@@ -392,7 +411,20 @@ function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: Libra
           <p className="fine">No chords yet. Find one below and add it.</p>
         )}
       </div>
-      <ChordFinder chords={chords} shelf={shelf} onAdd={add} />
+      {choosing ? (
+        <ShapePicker
+          key={`${chordName(choosing.chord)}|${choosing.at?.join(',') ?? 'new'}`}
+          chord={choosing.chord}
+          current={choosing.at ? (bars[choosing.at[0]]?.[choosing.at[1]]?.frets ?? null) : null}
+          replacing={!!choosing.at}
+          shelf={shelf}
+          lefty={lefty}
+          onPick={picked}
+          onCancel={() => setChoosing(null)}
+        />
+      ) : (
+        <ChordFinder chords={chords} shelf={shelf} onAdd={add} onChoose={(chord) => setChoosing({ chord })} />
+      )}
     </div>
   )
 }
@@ -411,7 +443,7 @@ interface Hit {
  * Search the chord library (your favorites and custom shapes first) for the exact chord you
  * want, and add it to the progression. Empty, it offers your favorites and custom shapes.
  */
-function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: Shelved[] | undefined; onAdd: (p: Pick) => void }) {
+function ChordFinder({ chords, shelf, onAdd, onChoose }: { chords: LibraryChord[]; shelf: Shelved[] | undefined; onAdd: (p: Pick) => void; onChoose: (chord: Chord) => void }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -435,8 +467,10 @@ function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: 
 
   const add = (h?: Hit) => {
     if (!h) return
-    // Your favorite or custom shape comes with it (progressions play in standard tuning).
-    onAdd({ name: chordName(h.chord), frets: h.frets && (h.tuning ?? 'standard') === 'standard' ? h.frets : null })
+    // Your favorite or custom shape goes in as it is (progressions play in standard tuning).
+    // Any other chord: you pick which of its shapes to play.
+    if (h.frets && (h.tuning ?? 'standard') === 'standard') onAdd({ name: chordName(h.chord), frets: h.frets })
+    else onChoose(h.chord)
     setQuery('')
     setActive(0)
     input.current?.focus()
@@ -476,7 +510,7 @@ function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: 
         <div className="chord-find-list" role="listbox" aria-label="Chords to add">
           {hits.map((h, i) => (
             <span key={h.key} className={`chord-find-hit${i === at && query.trim() ? ' active' : ''}`}>
-              <button className="key small" role="option" aria-selected={i === at} onClick={() => add(h)} onPointerMove={() => setActive(i)} title={`Add ${chordName(h.chord)} as the next bar`}>
+              <button className="key small" role="option" aria-selected={i === at} onClick={() => add(h)} onPointerMove={() => setActive(i)} title={h.frets ? `Add this ${chordName(h.chord)} shape as the next bar` : `Pick a shape for ${chordName(h.chord)}`}>
                 <span className="chord-find-name">{pretty(chordName(h.chord))}</span>
                 <span className={h.frets ? 'chord-find-sub mono' : 'chord-find-sub'}>{pretty(h.sub)}</span>
                 {h.tag && <span className="chord-find-tag">{h.tag}</span>}
@@ -492,7 +526,94 @@ function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: 
           {query.trim() ? `No chord matches “${query}”.` : 'Type a chord name or a description (minor seventh, sus, add9). Your favorites and custom shapes show up here first.'}
         </p>
       )}
-      {hits.length > 0 && <p className="fine chord-find-list">{query.trim() ? '↑↓ choose · ↵ adds it as the next bar · ▶ hear it' : 'Your favorites and custom shapes. Click one to add it as the next bar, or search.'}</p>}
+      {hits.length > 0 && <p className="fine chord-find-list">{query.trim() ? '↑↓ choose · ↵ pick its shape (your favorites go straight in) · ▶ hear it' : 'Your favorites and custom shapes. Click one to add it as the next bar, or search.'}</p>}
+    </div>
+  )
+}
+
+/**
+ * Every shape for one chord, as diagrams, your favorite and custom shapes first.
+ * Click one (or ←/→ and ↵) and that exact shape goes into the progression.
+ */
+function ShapePicker({ chord, current, replacing, shelf, lefty, onPick, onCancel }: { chord: Chord; current: number[] | null; replacing: boolean; shelf: Shelved[] | undefined; lefty: boolean; onPick: (frets: number[]) => void; onCancel: () => void }) {
+  const shapes = useMemo(() => {
+    const id = chordId(chord)
+    const yours = (shelf ?? []).filter((s) => s.chord === id && (s.tuning ?? 'standard') === 'standard')
+    const out: { voicing: Voicing; tag?: string }[] = yours.map((s) => ({ voicing: voicingFrom(s.frets), tag: s.kind === 'fav' ? '♥ favorite' : 'custom' }))
+    const seen = new Set(out.map((o) => o.voicing.frets.join(',')))
+    for (const v of voicingsFor(chord, STANDARD, 16)) {
+      const k = v.frets.join(',')
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push({ voicing: v, tag: v.curated ? 'chart shape' : v.mine ? 'your shape' : undefined })
+    }
+    if (current && !seen.has(current.join(','))) out.unshift({ voicing: voicingFrom(current), tag: 'now' })
+    return out
+  }, [chord, shelf, current])
+  const start = current ? Math.max(0, shapes.findIndex((s) => s.voicing.frets.join(',') === current.join(','))) : 0
+  const [at, setAt] = useState(start)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  useEffect(() => {
+    box.current?.querySelectorAll('.shape-pick')[at]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [at])
+  const hear = (i: number) => {
+    const v = shapes[i]?.voicing
+    if (v) strum(voicingNotes(v.frets, STANDARD))
+  }
+  const go = (i: number) => {
+    const n = Math.max(0, Math.min(shapes.length - 1, i))
+    setAt(n)
+    hear(n)
+  }
+
+  return (
+    <div
+      ref={box}
+      className="shape-picker"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(at + 1)
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(at - 1)
+        else if (e.key === 'Enter') {
+          if (shapes[at]) onPick(shapes[at].voicing.frets)
+        }
+        else if (e.key === ' ') hear(at)
+        else if (e.key === 'Escape') onCancel()
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      <div className="shape-picker-head">
+        <span className="lbl">{replacing ? 'Change the shape' : 'Pick the shape'}</span>
+        <span className="chord-find-name">{pretty(chordName(chord))}</span>
+        <span className="fine">click one to {replacing ? 'use it' : 'add it as the next bar'} · ←/→ and ↵ · space hear</span>
+        <button className="key small" onClick={onCancel}>
+          Cancel <kbd>esc</kbd>
+        </button>
+      </div>
+      {shapes.length ? (
+        <div className="shape-picks" role="listbox" aria-label={`Shapes for ${chordName(chord)}`}>
+          {shapes.map((s, i) => (
+            <button
+              key={s.voicing.frets.join(',')}
+              role="option"
+              aria-selected={i === at}
+              className={`shape-pick${i === at ? ' on' : ''}`}
+              onClick={() => onPick(s.voicing.frets)}
+              onPointerEnter={() => setAt(i)}
+              title={`Use ${fretsText(s.voicing.frets)}`}
+            >
+              <ChordDiagram chord={chord} voicing={s.voicing} tuning={STANDARD} lefty={lefty} compact />
+              <span className="own-frets mono">{fretsText(s.voicing.frets)}</span>
+              {s.tag && <span className="chord-find-tag">{s.tag}</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="fine">No playable shapes found for this chord.</p>
+      )}
     </div>
   )
 }
