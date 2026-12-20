@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ChordType, Saved } from '../lib/db'
+import type { ChordType, Saved, Shelved } from '../lib/db'
 import { MAX_START, ROWS, toggleFret, type BuildInfo } from '../lib/builder'
 import { typeUses } from '../lib/userChords'
 import { chordLongName, chordName, makeChord, spelledTones } from '../lib/theory/chords'
@@ -20,12 +20,13 @@ interface ListProps {
   onFrets: (frets: number[]) => void
   types: ChordType[]
   saved: Saved[] | undefined
+  shelf: Shelved[] | undefined
   onOpenType: (id: string) => void
   onRemoveType: (t: ChordType) => void
 }
 
 /** Left panel: type a shape, and the chord types you've made. */
-export function BuilderList({ frets, onFrets, types, saved, onOpenType, onRemoveType }: ListProps) {
+export function BuilderList({ frets, onFrets, types, saved, shelf, onOpenType, onRemoveType }: ListProps) {
   const [text, setText] = useState(formatFrets(frets))
   const [bad, setBad] = useState(false)
   // Follow the diagram while you click.
@@ -74,7 +75,7 @@ export function BuilderList({ frets, onFrets, types, saved, onOpenType, onRemove
             [...types]
               .sort((a, b) => a.createdAt - b.createdAt)
               .map((t) => {
-                const uses = typeUses(t.id, t.suffix, saved)
+                const uses = typeUses(t.id, t.suffix, saved, shelf)
                 return (
                   <div key={t.id} className="build-type-row">
                     <button className="row" onClick={() => onOpenType(t.id)} title="Open it in Chords">
@@ -86,7 +87,7 @@ export function BuilderList({ frets, onFrets, types, saved, onOpenType, onRemove
                       onClick={() => onRemoveType(t)}
                       disabled={uses > 0}
                       aria-label={`Remove ${t.suffix}`}
-                      title={uses ? `Used in your notebook ${uses === 1 ? 'once' : `${uses} times`}: take those out first` : 'Remove this chord type'}
+                      title={uses ? `Used by your saved shapes or progressions ${uses === 1 ? 'once' : `${uses} times`}: take those out first` : 'Remove this chord type'}
                     >
                       ×
                     </button>
@@ -99,7 +100,7 @@ export function BuilderList({ frets, onFrets, types, saved, onOpenType, onRemove
           <div className="lbl">How it works</div>
           <p className="fine">Put fingers on the diagram or the neck. Fret names the chord as you go and tells you whether the library already has this shape.</p>
           <p className="fine">
-            Save keeps the shape in your notebook and adds it to that chord's shapes in Chords. In Chords, <kbd>B</kbd> brings any shape here to change it.
+            Save keeps the shape in Chords › Custom and adds it to that chord's shapes. In Chords, <kbd>B</kbd> brings any shape here to change it.
           </p>
         </div>
       </div>
@@ -250,7 +251,7 @@ export function BuilderScreen(p: ScreenProps) {
         <button className="key" onClick={p.onOpen} disabled={!reading}>
           Open in Chords <kbd>O</kbd>
         </button>
-        <SaveKey saved={p.saved} onSave={p.onSave} disabled={!reading} />
+        <SaveKey saved={p.saved} onSave={p.onSave} disabled={!reading} where="Chords › Custom" why="" />
       </div>
     </section>
   )
@@ -305,7 +306,7 @@ export function BuilderSide({ info, tuning, onTuning, keep, onKeep, onNote, onCr
             <p className="fine">
               <strong className="build-strong">{pretty(chordName(reading.chord))}</strong> is in the library.{' '}
               {info.index < 0
-                ? `This shape is new: Save keeps it in your notebook and adds it to ${pretty(chordName(reading.chord))}'s shapes in Chords.`
+                ? `This shape is new: Save keeps it in Chords › Custom and adds it to ${pretty(chordName(reading.chord))}'s shapes.`
                 : info.mine
                   ? "It's one of your own shapes, already in Chords."
                   : `It's shape ${info.index + 1} in Chords.`}

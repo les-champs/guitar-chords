@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { chordLongName, parseChord, chordId, type Chord } from '../lib/theory/chords'
+import { norm, searchChords } from '../lib/chordSearch'
+import { chordLongName, type Chord } from '../lib/theory/chords'
 import type { LibraryChord } from '../lib/theory/library'
 import { pretty } from '../lib/theory/notes'
 
@@ -26,8 +27,6 @@ interface Item {
   run: () => void
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/♯/g, '#').replace(/♭/g, 'b').trim()
-
 /** ⌘K or /: type a chord name ("Bm7", "f# minor") or a command. */
 export function CommandPalette({ chords, actions, onPick, onClose }: Props) {
   const [query, setQuery] = useState('')
@@ -37,21 +36,7 @@ export function CommandPalette({ chords, actions, onPick, onClose }: Props) {
   const items = useMemo<Item[]>(() => {
     const q = norm(query)
     const asChord = (c: LibraryChord): Item => ({ id: c.id, title: pretty(c.name), sub: chordLongName(c.chord), run: () => onPick(c.chord) })
-    const out: Item[] = []
-    // A typed chord name goes straight to that chord.
-    const parsed = q ? parseChord(query) : null
-    if (parsed) {
-      const hit = chords.find((c) => c.id === chordId(parsed))
-      if (hit) out.push(asChord(hit))
-    }
-    const matched = q
-      ? chords.filter((c) => {
-          const name = norm(c.name)
-          const long = norm(chordLongName(c.chord))
-          return (name.startsWith(q) || long.includes(q) || q.split(/\s+/).every((w) => long.includes(w))) && !out.some((o) => o.id === c.id)
-        })
-      : chords.filter((c) => c.tier === 1)
-    out.push(...[...matched].sort((a, b) => a.rank - b.rank).slice(0, 8).map(asChord))
+    const out: Item[] = (q ? searchChords(query, chords) : chords.filter((c) => c.tier === 1).slice(0, 8)).map(asChord)
     const acts = actions.filter((a) => !q || norm(`${a.title} ${a.words ?? ''}`).includes(q)).map((a) => ({ id: a.id, title: a.title, keys: a.keys, run: a.run }))
     return [...out, ...acts]
   }, [query, chords, actions, onPick])

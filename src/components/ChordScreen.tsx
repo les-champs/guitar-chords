@@ -21,6 +21,9 @@ interface Props {
   /** Whether this shape is in your notebook; Save adds it or takes it out. */
   saved: boolean
   onSave: () => void
+  /** Whether this shape is one of your favorites; F adds it or takes it out. */
+  fav: boolean
+  onFav: () => void
   onStrum: (how: 'down' | 'up' | 'arp') => void
   onPluck: (string: number, fret?: number) => void
   /** Bring this shape into the builder to change it. */
@@ -40,6 +43,15 @@ export function ChordScreen(p: Props) {
           </span>
           <button className="key small" onClick={p.onBuild} disabled={!v} title="Bring this shape into the builder to change it">
             Edit in builder <kbd>B</kbd>
+          </button>
+          <button
+            className={`key small fav-key${p.fav ? ' on' : ''}`}
+            aria-pressed={p.fav}
+            onClick={p.onFav}
+            disabled={!v}
+            title={p.fav ? 'In your favorites (Chords › Favorites). Click to take it out.' : 'Keep this shape in Chords › Favorites'}
+          >
+            {p.fav ? '♥ Favorite' : '♡ Favorite'} <kbd>F</kbd>
           </button>
         </span>
       </div>

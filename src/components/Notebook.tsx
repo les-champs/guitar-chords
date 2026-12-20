@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Saved } from '../lib/db'
+import type { Saved, Shelved } from '../lib/db'
+import { searchChords, searchShelf } from '../lib/chordSearch'
 import { startMetronome, type Metronome } from '../lib/audio/metronome'
 import { strum } from '../lib/audio/synth'
 import { scrollToCurrent } from '../lib/display'
 import { addSaved, chordsText, writeNew, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftText, updateSaved } from '../lib/notebook'
 import { learned } from '../lib/session'
 import { showToast } from '../lib/toast'
-import { chordFromId, chordLongName, chordName } from '../lib/theory/chords'
-import { voicingsFor } from '../lib/theory/library'
+import { chordFromId, chordId, chordLongName, chordName, type Chord } from '../lib/theory/chords'
+import { voicingsFor, type LibraryChord } from '../lib/theory/library'
 import { mod12, pretty } from '../lib/theory/notes'
 import { BEATS_PER_BAR, keyName, knows, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
 import { STANDARD, tuningById } from '../lib/theory/tunings'
@@ -85,6 +86,9 @@ interface ScreenProps {
   onOpenChord: (chord: string, frets: number[], tuning: string) => void
   onOpenProg: (prog: string, key: number) => void
   onPick: (id: number) => void
+  /** Every chord, and your favorite and custom shapes: for finding chords to write with. */
+  chords: LibraryChord[]
+  shelf: Shelved[] | undefined
 }
 
 /** Middle panel: the entry, ready to hear and play along with. */
@@ -168,7 +172,7 @@ const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
 /** Notes a shape sounds with a capo on. */
 const sounding = (frets: number[], capo: number) => voicingNotes(frets, STANDARD).map((n) => (n == null ? null : n + capo))
 
-function SavedSequence({ item, data, lefty, onOpenProg, onPick }: ScreenProps & { item: Saved }) {
+function SavedSequence({ item, data, lefty, onOpenProg, onPick, chords, shelf }: ScreenProps & { item: Saved }) {
   const known = useMemo(() => new Set(data ? learned(data.progress).map((i) => i.name) : []), [data])
   const seq = useMemo(() => sequenceOf(item, known), [item, known])
   const prog = item.kind === 'prog' ? progressionById(item.prog ?? '') : undefined
@@ -244,7 +248,7 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick }: ScreenProps & 
           </button>
         )}
       </div>
-      {own && editing && <OwnEditor item={item} onDone={() => setEditing(false)} />}
+      {own && editing && <OwnEditor item={item} chords={chords} shelf={shelf} onDone={() => setEditing(false)} />}
       <div className="lcd stage prog-stage note-stage">
         <div className="stage-title">
           <h1>
@@ -357,7 +361,7 @@ function SavedSequence({ item, data, lefty, onOpenProg, onPick }: ScreenProps & 
 }
 
 /** Name and chords of your own progression. Saves as you type, once the chords read cleanly. */
-function OwnEditor({ item, onDone }: { item: Saved; onDone: () => void }) {
+function OwnEditor({ item, chords, shelf, onDone }: { item: Saved; chords: LibraryChord[]; shelf: Shelved[] | undefined; onDone: () => void }) {
   const [title, setTitle] = useState(item.title ?? '')
   const [text, setText] = useState(item.chords ?? '')
   const parsed = parseBars(text)
@@ -372,6 +376,8 @@ function OwnEditor({ item, onDone }: { item: Saved; onDone: () => void }) {
     // Keep what you typed (your spelling and spacing), as long as every chord reads.
     if (!p.bad.length) void updateSaved(item.id!, { chords: t.trim() })
   }
+  /** Add a chord from the finder as the next bar. */
+  const addChord = (name: string) => onChords(`${text.trim()}${text.trim() ? ' ' : ''}${name}`)
   const keyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === 'Escape') {
       ;(e.target as HTMLElement).blur()
@@ -416,6 +422,106 @@ function OwnEditor({ item, onDone }: { item: Saved; onDone: () => void }) {
           </>
         )}
       </p>
+      <ChordFinder chords={chords} shelf={shelf} onAdd={addChord} />
+    </div>
+  )
+}
+
+interface Hit {
+  key: string
+  chord: Chord
+  sub: string
+  tag?: string
+  /** The exact shape to hear, for your favorite and custom shapes. */
+  frets?: number[]
+  tuning?: string
+}
+
+/**
+ * Search the chord library (your favorites and custom shapes first) for the exact chord you
+ * want, and add it to the progression. Empty, it offers your favorites and custom shapes.
+ */
+function ChordFinder({ chords, shelf, onAdd }: { chords: LibraryChord[]; shelf: Shelved[] | undefined; onAdd: (name: string) => void }) {
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
+  const hits = useMemo<Hit[]>(() => {
+    const mine: Hit[] = searchShelf(query, shelf).map(({ item, chord }) => ({
+      key: `shelf-${item.id}`,
+      chord,
+      sub: item.frets.map((f) => (f < 0 ? 'x' : f > 9 ? `(${f})` : f)).join(''),
+      tag: item.kind === 'fav' ? '♥ favorite' : 'custom',
+      frets: item.frets,
+      tuning: item.tuning,
+    }))
+    if (!query.trim()) return mine.slice(0, 10)
+    const ids = new Set(mine.map((h) => chordId(h.chord)))
+    const lib: Hit[] = searchChords(query, chords, 8)
+      .filter((c) => !ids.has(c.id))
+      .map((c) => ({ key: c.id, chord: c.chord, sub: chordLongName(c.chord), tag: c.chord.quality.custom ? 'your type' : undefined }))
+    return [...mine.slice(0, 4), ...lib].slice(0, 8)
+  }, [query, chords, shelf])
+  const at = Math.min(active, Math.max(0, hits.length - 1))
+
+  const add = (h?: Hit) => {
+    if (!h) return
+    onAdd(chordName(h.chord))
+    setQuery('')
+    setActive(0)
+    input.current?.focus()
+  }
+  const hear = (h: Hit) => {
+    const t = tuningById(h.tuning ?? 'standard') ?? STANDARD
+    const frets = h.frets ?? voicingsFor(h.chord, t, 1)[0]?.frets
+    if (frets) strum(voicingNotes(frets, t))
+  }
+
+  return (
+    <div className="chord-find">
+      <label className="note-field">
+        <span className="lbl">Find</span>
+        <input
+          ref={input}
+          className="note-input"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowRight') setActive(Math.min(hits.length - 1, at + 1))
+            else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') setActive(Math.max(0, at - 1))
+            else if (e.key === 'Enter') add(hits[at])
+            else if (e.key === 'Escape') (e.target as HTMLElement).blur()
+            else return
+            e.preventDefault()
+          }}
+          placeholder="Search chords to add: Cmaj7, F# minor, sus4, slash C/G …"
+          aria-label="Find a chord to add"
+          spellCheck={false}
+        />
+      </label>
+      {hits.length > 0 ? (
+        <div className="chord-find-list" role="listbox" aria-label="Chords to add">
+          {hits.map((h, i) => (
+            <span key={h.key} className={`chord-find-hit${i === at && query.trim() ? ' active' : ''}`}>
+              <button className="key small" role="option" aria-selected={i === at} onClick={() => add(h)} onPointerMove={() => setActive(i)} title={`Add ${chordName(h.chord)} as the next bar`}>
+                <span className="chord-find-name">{pretty(chordName(h.chord))}</span>
+                <span className={h.frets ? 'chord-find-sub mono' : 'chord-find-sub'}>{pretty(h.sub)}</span>
+                {h.tag && <span className="chord-find-tag">{h.tag}</span>}
+              </button>
+              <button className="key small" onClick={() => hear(h)} aria-label={`Hear ${chordName(h.chord)}`} title="Hear it">
+                ▶
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="fine chord-find-list">
+          {query.trim() ? `No chord matches “${query}”.` : 'Type a chord name or a description (minor seventh, sus, add9). Your favorites and custom shapes show up here first.'}
+        </p>
+      )}
+      {hits.length > 0 && <p className="fine chord-find-list">{query.trim() ? '↑↓ choose · ↵ adds it as the next bar · ▶ hear it' : 'Your favorites and custom shapes. Click one to add it as the next bar, or search.'}</p>}
     </div>
   )
 }

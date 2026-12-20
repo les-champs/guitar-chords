@@ -99,12 +99,31 @@ export interface ChordType {
   createdAt: number
 }
 
+/**
+ * A chord shape kept in Chords: a favourite (any shape, starred with F) or a custom
+ * shape you made and saved in the builder.
+ */
+export interface Shelved {
+  id?: number
+  kind: 'fav' | 'custom'
+  /** Its chord id ("9:m7"), the shape's frets, and the tuning it was kept in. */
+  chord: string
+  frets: number[]
+  tuning: string
+  /** The name as the library wrote it when you kept it ("Bb", not "A#"). */
+  title: string
+  /** Lower comes first. */
+  order: number
+  createdAt: number
+}
+
 class FretDB extends Dexie {
   progress!: Table<Progress, string>
   attempts!: Table<Attempt, number>
   sessions!: Table<SessionRecord, string>
   saved!: Table<Saved, number>
   chordTypes!: Table<ChordType, string>
+  shelf!: Table<Shelved, number>
   constructor() {
     super('fret')
     this.version(1).stores({
@@ -114,6 +133,7 @@ class FretDB extends Dexie {
     })
     this.version(2).stores({ saved: '++id, order' })
     this.version(3).stores({ chordTypes: 'id' })
+    this.version(4).stores({ shelf: '++id, kind, order' })
   }
 }
 
@@ -170,11 +190,13 @@ export interface Backup {
   saved?: Saved[]
   /** Chord types you made (backups made before the builder have none). */
   chordTypes?: ChordType[]
+  /** Favourite and custom chord shapes (backups made before them have none). */
+  shelf?: Shelved[]
 }
 
 export async function exportAll(): Promise<Backup> {
-  const [progress, attempts, sessions, saved, chordTypes] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray(), db.saved.toArray(), db.chordTypes.toArray()])
-  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions, saved, chordTypes }
+  const [progress, attempts, sessions, saved, chordTypes, shelf] = await Promise.all([db.progress.toArray(), db.attempts.toArray(), db.sessions.toArray(), db.saved.toArray(), db.chordTypes.toArray(), db.shelf.toArray()])
+  return { app: 'fret', version: 1, exportedAt: Date.now(), progress, attempts, sessions, saved, chordTypes, shelf }
 }
 
 /**
@@ -185,7 +207,7 @@ export async function importAll(data: unknown) {
   const b = data as Partial<Backup>
   if (b?.app !== 'fret' || !Array.isArray(b.progress) || !Array.isArray(b.attempts)) throw new Error('This file is not a Fret backup.')
   const progress = b.progress.map((p) => ({ ...p, due: new Date(p.due), last_review: p.last_review ? new Date(p.last_review) : undefined }))
-  await db.transaction('rw', [db.progress, db.attempts, db.sessions, db.saved, db.chordTypes], async () => {
+  await db.transaction('rw', [db.progress, db.attempts, db.sessions, db.saved, db.chordTypes, db.shelf], async () => {
     await Promise.all([db.progress.clear(), db.attempts.clear(), db.sessions.clear()])
     await db.progress.bulkPut(progress)
     await db.attempts.bulkPut(b.attempts!)
@@ -197,6 +219,10 @@ export async function importAll(data: unknown) {
     if (Array.isArray(b.chordTypes)) {
       await db.chordTypes.clear()
       await db.chordTypes.bulkPut(b.chordTypes)
+    }
+    if (Array.isArray(b.shelf)) {
+      await db.shelf.clear()
+      await db.shelf.bulkPut(b.shelf)
     }
   })
 }

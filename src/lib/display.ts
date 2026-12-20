@@ -2,7 +2,8 @@ import { chordId, GROUPS, makeChord, QUALITIES, type Chord } from './theory/chor
 import type { LibraryChord } from './theory/library'
 import type { Voicing } from './theory/voicings'
 
-export type LibraryMode = 'useful' | 'all'
+/** Chords' left list: in learning order, every chord by root, your favourite shapes, your custom shapes. */
+export type LibraryMode = 'useful' | 'all' | 'favs' | 'custom'
 
 /** The window of frets to draw: from the nut when the shape fits in five frets, else from its lowest fret. */
 export function fretWindow(frets: number[]): { start: number; rows: number } {

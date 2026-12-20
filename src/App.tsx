@@ -17,6 +17,8 @@ import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
 import { addSaved, writeNew, findChord, findProg, removeSaved, restoreSaved, savedTitle, useNotebook } from './lib/notebook'
+import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
+import type { Shelved } from './lib/db'
 import { showToast } from './lib/toast'
 import { listOrder, type LibraryMode } from './lib/display'
 import { stepLabel } from './lib/session'
@@ -93,7 +95,8 @@ export default function App() {
   const data = useData()
   const notebook = useNotebook()
   const savedItem = notebook?.find((s) => s.id === place.saved) ?? notebook?.[0]
-  const { types: chordTypes, version: userVersion } = useUserChords(notebook)
+  const shelf = useShelf()
+  const { types: chordTypes, version: userVersion } = useUserChords(notebook, shelf)
   const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
   const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
@@ -137,17 +140,41 @@ export default function App() {
     update({ build: formatFrets(frets), buildAt: at })
   }
   const buildChordId = build.reading ? chordId(build.reading.chord) : ''
-  const savedBuild = build.reading ? findChord(notebook, buildChordId, buildFrets, tuning.id) : undefined
+  // Shapes saved in the builder go to Chords › Custom.
+  const savedBuild = build.reading ? findShape(shelf, 'custom', buildChordId, buildFrets, tuning.id) : undefined
   const saveBuild = async () => {
     if (!build.reading) return
     if (savedBuild?.id) {
-      const gone = await removeSaved(savedBuild.id)
-      if (gone) showToast(`Removed ${savedTitle(gone)} from your notebook.`, { label: 'Undo', run: () => void restoreSaved(gone) })
+      const gone = await removeShape(savedBuild.id)
+      if (gone) showToast(`Removed ${shelfTitle(gone)} from your custom shapes.`, { label: 'Undo', run: () => void restoreShape(gone) })
       return
     }
     const name = chordName(build.reading.chord)
-    const id = await addSaved({ kind: 'chord', chord: buildChordId, frets: buildFrets, tuning: tuning.id, title: name })
-    showToast(`Saved ${name} to your notebook${build.index < 0 ? ' and its shapes in Chords' : ''}.`, { label: 'Open', run: () => goSaved(id) })
+    const item = { kind: 'custom' as const, chord: buildChordId, frets: buildFrets, tuning: tuning.id, title: name }
+    await addShape(item)
+    showToast(`Saved ${name} to Chords › Custom.`, { label: 'Open', run: () => openShelved(item) })
+  }
+  /** Open a favorite or custom shape in Chords, in its tuning, with its list showing. */
+  const openShelved = (s: Pick<Shelved, 'kind' | 'chord' | 'frets' | 'tuning'>) => {
+    const c = chordFromId(s.chord)
+    if (!c) return
+    const t = tuningById(s.tuning) ?? STANDARD
+    const i = voicingsFor(c, t).findIndex((v) => v.frets.join() === s.frets.join())
+    if (t.id !== settings.tuning) set({ tuning: t.id })
+    update({ view: 'library', mode: s.kind === 'fav' ? 'favs' : 'custom', chord: s.chord, shape: Math.max(0, i) })
+  }
+  const removeShelved = async (s: Shelved) => {
+    const gone = await removeShape(s.id!)
+    if (gone) showToast(`Removed ${shelfTitle(gone)} from your ${gone.kind === 'fav' ? 'favorites' : 'custom shapes'}.`, { label: 'Undo', run: () => void restoreShape(gone) })
+  }
+  // Favorite: the chord shape on screen, in this tuning.
+  const favChord = voicing ? findShape(shelf, 'fav', chordId(chord), voicing.frets, tuning.id) : undefined
+  const toggleFav = async () => {
+    if (!voicing) return
+    if (favChord?.id) return removeShelved(favChord)
+    const name = chordName(named)
+    await addShape({ kind: 'fav', chord: chordId(chord), frets: voicing.frets, tuning: tuning.id, title: name })
+    showToast(`Added ${name} to your favorites.`, { label: 'Show', run: () => update({ mode: 'favs' }) })
   }
   /** Open a chord in Chords at this shape, if it's listed there. */
   const openShape = (id: string, frets: number[]) => {
@@ -190,6 +217,14 @@ export default function App() {
   }
 
   const stepChord = (dir: 1 | -1) => {
+    if (place.mode === 'favs' || place.mode === 'custom') {
+      // Step through the kept shapes themselves.
+      const items = (shelf ?? []).filter((s) => s.kind === (place.mode === 'favs' ? 'fav' : 'custom'))
+      if (!items.length) return
+      const i = items.findIndex((s) => s.chord === chordId(chord) && s.tuning === tuning.id && s.frets.join() === voicing?.frets.join())
+      openShelved(items[i < 0 ? (dir === 1 ? 0 : items.length - 1) : (i + dir + items.length) % items.length])
+      return
+    }
     const order = listOrder(place.mode, useful, chord)
     const i = order.indexOf(chordId(chord))
     const next = order[(i + dir + order.length) % order.length]
@@ -211,6 +246,7 @@ export default function App() {
       else if (k === 't' && view !== 'today') setTuner(true)
       else if (view !== 'library') return
       else if (k === 's') void toggleSave('chord')
+      else if (k === 'f') void toggleFav()
       else if (k === 'b') toBuilder()
       else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
@@ -234,6 +270,9 @@ export default function App() {
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
+    { id: 'favs', title: 'List my favorite chord shapes', words: 'library favourites favorites starred hearts', run: () => update({ view: 'library', mode: 'favs' }) },
+    { id: 'customs', title: 'List my custom chord shapes', words: 'library custom mine builder made own', run: () => update({ view: 'library', mode: 'custom' }) },
+    ...(view === 'library' && voicing ? [{ id: 'fav-chord', title: favChord ? 'Remove this shape from my favorites' : 'Add this shape to my favorites', keys: 'F', words: 'favourite favorite heart love keep', run: () => void toggleFav() }] : []),
     { id: 'neck', title: settings.neck ? 'Hide the other chord notes on the neck' : 'Show every chord note on the neck', keys: 'N', words: 'fretboard', run: () => set({ neck: !settings.neck }) },
     { id: 'intervals', title: settings.intervals ? 'Show note names under the strings' : 'Show intervals (1 3 5) under the strings', keys: 'I', words: 'theory degrees', run: () => set({ intervals: !settings.intervals }) },
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
@@ -271,7 +310,7 @@ export default function App() {
             : `done for today · streak ${data?.streak ?? 0}`
   const hints =
     view === 'library'
-      ? 'space hear · ←→ shape · ↑↓ chord · S save · B build · ⌘K search · ? keys'
+      ? 'space hear · ←→ shape · ↑↓ chord · F favorite · S save · B build · ⌘K search'
       : view === 'build'
         ? 'space hear · A one by one · ←→ frets · X clear · S save · O open · I 1 3 5'
       : view === 'songs'
@@ -313,6 +352,7 @@ export default function App() {
             onFrets={setBuild}
             types={chordTypes}
             saved={notebook}
+            shelf={shelf}
             onOpenType={(id) => update({ view: 'library', mode: 'all', chord: `0:${id}`, shape: 0 })}
             onRemoveType={async (t) => {
               const gone = await removeChordType(t.id)
@@ -320,7 +360,19 @@ export default function App() {
             }}
           />
         ) : view === 'library' ? (
-          <Library mode={place.mode} onMode={(mode) => update({ mode })} useful={useful} current={named} onPick={goChord} />
+          <Library
+            mode={place.mode}
+            onMode={(mode) => update({ mode })}
+            useful={useful}
+            current={named}
+            onPick={goChord}
+            frets={voicing?.frets}
+            tuning={tuning.id}
+            shelf={shelf}
+            types={chordTypes}
+            onOpenShape={openShelved}
+            onRemoveShape={(s) => void removeShelved(s)}
+          />
         ) : view === 'songs' ? (
           <>
             <ProgressionList current={prog} onPick={goProg} />
@@ -346,6 +398,8 @@ export default function App() {
           onToggleIntervals={() => set({ intervals: !settings.intervals })}
           saved={!!savedChord}
           onSave={() => void toggleSave('chord')}
+          fav={!!favChord}
+          onFav={() => void toggleFav()}
           onStrum={doStrum}
           onPluck={pluckString}
           onBuild={toBuilder}
@@ -410,6 +464,8 @@ export default function App() {
             update({ view: 'library', chord: c, shape: Math.max(0, i) })
           }}
           onOpenProg={(id, key) => goProg(id, key)}
+          chords={all}
+          shelf={shelf}
         />
       )}
       {view === 'stats' && <StatsView data={data} />}
@@ -437,8 +493,9 @@ export default function App() {
             const plain = makeChord(t.root, typeId)
             const c = build.ident.bass != null ? withBass(plain, build.ident.bass) : plain
             const name = chordName(c)
-            const id = await addSaved({ kind: 'chord', chord: chordId(c), frets: buildFrets, tuning: tuning.id, title: name })
-            showToast(`Added ${name} to your chords and saved this shape.`, { label: 'Open', run: () => goSaved(id) })
+            const item = { kind: 'custom' as const, chord: chordId(c), frets: buildFrets, tuning: tuning.id, title: name }
+            await addShape(item)
+            showToast(`Added ${name} to your chords and saved this shape in Chords › Custom.`, { label: 'Open', run: () => openShelved(item) })
           }}
         />
       ) : view === 'library' ? (
