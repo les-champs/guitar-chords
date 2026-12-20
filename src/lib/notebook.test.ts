@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { db, exportAll, importAll } from './db'
-import { addSaved, chordsText, findChord, findProg, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftChord, shiftText, moveShape } from './notebook'
-import { chordName, parseChord } from './theory/chords'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { db, exportAll, importAll, type OwnChord } from './db'
+import { addSaved, chordsText, findChord, findProg, moveSaved, parseBars, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftChord, shiftText, moveShape, ownItems, ownPatch, itemsOf } from './notebook'
+import { chordName, parseChord, setCustomQualities } from './theory/chords'
 
 const names = (cs: { root: number }[]) => cs.map((c) => chordName(c as never))
 
@@ -122,5 +122,90 @@ describe('the shapes you pick for your own progression', () => {
   it('keeps the old behaviour when no shapes are picked', async () => {
     const id = await addSaved({ kind: 'own', chords: 'C G' })
     expect(sequenceOf((await db.saved.get(id))!)!.mine).toBe(false)
+  })
+})
+
+describe('chords added exactly as you built them', () => {
+  beforeEach(async () => {
+    await db.saved.clear()
+    setCustomQualities([])
+  })
+  afterEach(() => setCustomQualities([]))
+
+  it('reads progressions saved the old way (typed chords and standard shapes)', async () => {
+    const id = await addSaved({ kind: 'own', chords: 'Am F,C G', shapes: [[5, 7, 7, 5, 5, 5], null, null, null] })
+    const items = ownItems((await db.saved.get(id))!)
+    expect(items.map((i) => i.name)).toEqual(['Am', 'F', 'C', 'G'])
+    expect(items[0]).toMatchObject({ frets: [5, 7, 7, 5, 5, 5], tuning: 'standard' })
+    expect(items[1].frets).toBeUndefined()
+    expect(items.map((i) => !!i.shared)).toEqual([false, false, true, false])
+  })
+
+  it('keeps the tuning a custom shape was built in, and plays it in that tuning', async () => {
+    // Dsus2 as built in DADGAD: 000000 (all open strings).
+    const items: OwnChord[] = [
+      { chord: '2:sus2', name: 'Dsus2', frets: [0, 0, 0, 0, 0, 0], tuning: 'dadgad' },
+      { chord: '7:maj', name: 'G', frets: [3, 2, 0, 0, 0, 3], tuning: 'standard' },
+    ]
+    const id = await addSaved({ kind: 'own', ...ownPatch(items) })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.mine).toBe(true)
+    expect(seq.options[0].voicings.map((v) => v.frets)).toEqual([
+      [0, 0, 0, 0, 0, 0],
+      [3, 2, 0, 0, 0, 3],
+    ])
+    expect(seq.options[0].tunings?.map((t) => t.id)).toEqual(['dadgad', 'standard'])
+  })
+
+  it('keeps a chord type of yours, even with a comma in its name', async () => {
+    setCustomQualities([{ id: 'mytest', suffix: 'add9,11', name: 'test chord', tones: [[0, 1], [4, 3], [7, 5], [14, 2], [17, 4]], group: 'mine', custom: true }])
+    const items: OwnChord[] = [
+      { chord: '0:mytest', name: 'Cadd9,11', frets: [-1, 3, 2, 0, 3, 1], tuning: 'standard' },
+      { chord: '9:m', name: 'Am' },
+    ]
+    const id = await addSaved({ kind: 'own', ...ownPatch(items) })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.bars).toBe(2)
+    expect(seq.names).toEqual(['Cadd9,11', 'Am'])
+    expect(seq.heard[0].quality.id).toBe('mytest')
+    expect(seq.options[0].voicings[0].frets).toEqual([-1, 3, 2, 0, 3, 1])
+  })
+
+  it('leaves out a chord whose type you deleted, without breaking the rest', async () => {
+    const items: OwnChord[] = [
+      { chord: '0:mygone', name: 'Cweird', frets: [-1, 3, 2, 0, 1, 0], tuning: 'standard' },
+      { chord: '9:m', name: 'Am', frets: [-1, 0, 2, 2, 1, 0], tuning: 'standard' },
+    ]
+    const id = await addSaved({ kind: 'own', ...ownPatch(items) })
+    const seq = sequenceOf((await db.saved.get(id))!)!
+    expect(seq.names).toEqual(['Am'])
+    expect(seq.options[0].voicings[0].frets).toEqual([-1, 0, 2, 2, 1, 0])
+  })
+
+  it('shows your custom name, and goes back to your own shapes when the chords change', async () => {
+    const patch = ownPatch([{ chord: '9:m7', name: 'C6/A', frets: [-1, 0, 2, 0, 1, 0], tuning: 'standard' }])
+    expect(patch.capo).toBeNull()
+    expect(patch.chords).toBe('C6/A')
+    const id = await addSaved({ kind: 'own', ...patch })
+    const s = (await db.saved.get(id))!
+    expect(savedSub(s)).toBe('C6/A')
+    // Moved to another key, the name follows the key.
+    expect(sequenceOf({ ...s, shift: 2 })!.names).toEqual(['Bm7'])
+  })
+
+  it('copies a library progression chord by chord, bars and all', async () => {
+    const id = await addSaved({ kind: 'prog', prog: 'pop', key: 0 })
+    const items = itemsOf(sequenceOf((await db.saved.get(id))!)!)
+    expect(items.map((i) => i.name)).toEqual(['C', 'G', 'Am', 'F'])
+    expect(items.every((i) => !i.frets)).toBe(true)
+  })
+
+  it('goes into backups and comes back', async () => {
+    await addSaved({ kind: 'own', ...ownPatch([{ chord: '2:sus2', name: 'Dsus2', frets: [0, 0, 0, 0, 0, 0], tuning: 'dadgad' }]) })
+    const backup = JSON.parse(JSON.stringify(await exportAll()))
+    await db.saved.clear()
+    await importAll(backup)
+    const [s] = await db.saved.toArray()
+    expect(s.items).toEqual([{ chord: '2:sus2', name: 'Dsus2', frets: [0, 0, 0, 0, 0, 0], tuning: 'dadgad' }])
   })
 })

@@ -102,7 +102,7 @@ export async function addChordType(t: Omit<ChordType, 'id' | 'createdAt'>, now =
 export function typeUses(id: string, suffix: string, saved: Saved[] | undefined, shelf: Shelved[] | undefined = []): number {
   const word = new RegExp(`[A-G][#♯b♭]?${suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,/|])`)
   const usesType = (chord?: string) => chord?.split(':')[1]?.split('/')[0] === id
-  return (saved ?? []).filter((s) => (s.kind === 'chord' && usesType(s.chord)) || (s.kind === 'own' && word.test(s.chords ?? ''))).length + (shelf ?? []).filter((s) => usesType(s.chord)).length
+  return (saved ?? []).filter((s) => (s.kind === 'chord' && usesType(s.chord)) || (s.kind === 'own' && (s.items ? s.items.some((it) => usesType(it.chord)) : word.test(s.chords ?? '')))).length + (shelf ?? []).filter((s) => usesType(s.chord)).length
 }
 
 export async function removeChordType(id: string): Promise<ChordType | undefined> {

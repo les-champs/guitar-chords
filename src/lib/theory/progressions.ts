@@ -2,7 +2,7 @@ import { LIBRARY, PROGRESSION_GROUPS, type ProgressionEntry, type VariationDef }
 import { chordId, chordName, findQuality, makeChord, parseChord, quality, withBass, withoutBass, type Chord } from './chords'
 import { voicingsFor } from './library'
 import { MAJOR_ROOT_NAMES, MINOR_ROOT_NAMES, mod12, spell } from './notes'
-import { STANDARD } from './tunings'
+import { STANDARD, type Tuning } from './tunings'
 import type { Voicing } from './voicings'
 
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11]
@@ -248,6 +248,8 @@ export interface Fingering {
   voicings: Voicing[]
   /** Lower is easier. */
   effort: number
+  /** The tuning each shape is played in, when not all standard (your own shapes keep the tuning you built them in). */
+  tunings?: Tuning[]
 }
 
 const easyCache = new Map<string, Voicing | undefined>()

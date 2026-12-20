@@ -445,8 +445,8 @@ export default function App() {
           lefty={settings.lefty}
           onPick={goSaved}
           onOpenProg={(id, key) => goProg(id, key)}
-          chords={all}
           shelf={shelf}
+          tuning={tuning}
         />
       )}
       {view === 'stats' && <StatsView data={data} />}

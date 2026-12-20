@@ -45,6 +45,12 @@ export function tuningLabel(notes: number[]): string {
   return notes.map((n) => (flats ? FLAT_NAMES : SHARP_NAMES)[mod12(n)]).join(' ')
 }
 
+/** The tuning, said short ("DADGAD", "D A D G B D" for one of your own); nothing for standard. */
+export function tuningTag(t: Tuning | undefined): string {
+  if (!t || t.id === 'standard') return ''
+  return t.id.startsWith('custom:') ? tuningLabel(t.notes) : t.name
+}
+
 /** A tuning made by moving strings up or down from another: offsets in semitones, low string first. */
 export function retune(base: Tuning, offsets: number[]): Tuning {
   const notes = base.notes.map((n, i) => n + (offsets[i] ?? 0))

@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Saved } from './db'
-import { chordFromId, chordName, makeChord, parseChord, withBass, type Chord } from './theory/chords'
+import { db, type OwnChord, type Saved } from './db'
+import { chordFromId, chordId, chordName, makeChord, parseChord, withBass, type Chord } from './theory/chords'
 import { mod12, pretty } from './theory/notes'
-import { chordsIn, fingerings, fingeringsWith, keyName, numeralsText, progressionById, slotsOf, type Fingering, type Slot } from './theory/progressions'
-import { tuningById } from './theory/tunings'
+import { BEATS_PER_BAR, chordsIn, fingerings, fingeringsWith, keyName, numeralsText, progressionById, slotsOf, type Fingering, type Slot } from './theory/progressions'
+import { STANDARD, tuningById } from './theory/tunings'
 import { voicingFrom, voicingsFor } from './theory/library'
 
 /**
@@ -28,7 +28,7 @@ export async function addSaved(item: NewItem, now = Date.now()): Promise<number>
 
 /** Start a new progression of your own and open it. */
 export async function writeNew(onPick: (id: number) => void) {
-  onPick(await addSaved({ kind: 'own', chords: '', title: '' }))
+  onPick(await addSaved({ kind: 'own', chords: '', items: [], title: '' }))
 }
 
 export async function updateSaved(id: number, changes: Partial<Saved>) {
@@ -97,8 +97,52 @@ export function parseBars(text: string): { bars: string[]; bad: string[] } {
   return { bars, bad }
 }
 
-/** The bars of a saved progression of your own. */
-export const ownBars = (s: Saved) => parseBars(s.chords ?? '').bars
+/** The bars of a saved progression of your own, as names ("Am", "C,G"). */
+export const ownBars = (s: Saved) => ownBarsOf(ownItems(s)).map((bar) => bar.map((c) => c.name).join(','))
+
+/**
+ * Your own progression chord by chord, exactly as you added it. Progressions saved before
+ * `items` existed are read from their typed chords and picked shapes (standard tuning).
+ */
+export function ownItems(s: Saved): OwnChord[] {
+  if (s.items) return s.items
+  const out: OwnChord[] = []
+  let i = 0
+  for (const bar of parseBars(s.chords ?? '').bars) {
+    bar.split(',').forEach((name, j) => {
+      const c = parseChord(name)
+      const frets = s.shapes?.[i++] ?? null
+      if (c) out.push({ chord: chordId(c), name: chordName(c), ...(frets ? { frets, tuning: 'standard' } : {}), ...(j > 0 ? { shared: true } : {}) })
+    })
+  }
+  return out
+}
+
+/** Chords grouped into bars: a chord marked `shared` sits in the bar of the chord before it. */
+export function ownBarsOf<T extends { shared?: boolean }>(items: T[]): T[][] {
+  const bars: T[][] = []
+  for (const it of items) {
+    if (it.shared && bars.length && bars[bars.length - 1].length < 4) bars[bars.length - 1].push(it)
+    else bars.push([it])
+  }
+  return bars
+}
+
+/**
+ * The change to save when your chords change: the chords themselves, their names as text
+ * (for the list and search), and back to your own shapes (a capo picked earlier would hide
+ * the chord you just added).
+ */
+export function ownPatch(items: OwnChord[]): Partial<Saved> {
+  const tidy = items.map((it, i) => ({ ...it, shared: i > 0 && it.shared ? true : undefined }))
+  const chords = ownBarsOf(tidy)
+    .map((bar) => bar.map((c) => c.name).join(','))
+    .join(' ')
+  return { items: tidy, chords, shapes: undefined, capo: null }
+}
+
+/** The chord an item stands for (null if it used a chord type you've since deleted). */
+export const ownChord = (it: OwnChord): Chord | null => chordFromId(it.chord) ?? parseChord(it.name)
 
 /** A chord moved up by some semitones (down when negative). */
 export function shiftChord(c: Chord, shift: number): Chord {
@@ -125,6 +169,8 @@ export interface Sequence {
   options: Fingering[]
   /** Your own progression: the first option uses the exact shapes you picked (with a capo when they can't slide to the key). */
   mine?: boolean
+  /** Your own progression: each chord's name as shown (your custom name, or moved to the key). */
+  names?: string[]
 }
 
 /**
@@ -154,14 +200,25 @@ export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
     return { bars: p.numerals.length, slots, labels: slots.map((x) => x.numeral), heard: chordsIn(p, key), options: fingerings(p, key, known) }
   }
   if (s.kind === 'own') {
-    const bars = ownBars(s)
-    const slots = slotsOf({ numerals: bars })
-    const base = slots.map((x) => parseChord(x.numeral)!)
+    // Chords of a type you've since deleted can't be played: they're left out.
+    const items = ownItems(s)
+      .map((it) => ({ it, chord: ownChord(it) }))
+      .filter((x): x is { it: OwnChord; chord: Chord } => !!x.chord)
+    const barsOf = ownBarsOf(items.map((x, i) => ({ ...x, shared: i > 0 && x.it.shared })))
+    const slots: Slot[] = []
+    barsOf.forEach((bar, b) => {
+      const beats = BEATS_PER_BAR / bar.length
+      bar.forEach((x, j) => slots.push({ numeral: x.it.name, bar: b, start: b * BEATS_PER_BAR + j * beats, beats }))
+    })
+    const flat = barsOf.flat()
+    const base = flat.map((x) => x.chord)
     const shift = s.shift ?? 0
     let options = fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)), known)
-    // The shapes you picked come first. In another key they slide along the neck; when one
-    // can't slide (it has open strings), you keep your exact shapes and put a capo on instead.
-    const raw = slots.map((_, i) => s.shapes?.[i] ?? null)
+    // The shapes you picked come first, each in the tuning you built it in. In another key they
+    // slide along the neck; when one can't slide (it has open strings), you keep your exact
+    // shapes and put a capo on instead.
+    const raw = flat.map((x) => x.it.frets ?? null)
+    const tunings = flat.map((x) => (x.it.frets ? (tuningById(x.it.tuning ?? 'standard') ?? STANDARD) : STANDARD))
     const moved = raw.map((f) => (f ? moveShape(f, shift) : null))
     const allSlide = raw.every((f, i) => !f || moved[i])
     const capo = allSlide ? 0 : mod12(shift) <= MAX_OWN_CAPO ? mod12(shift) : -1
@@ -172,17 +229,19 @@ export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
       const at = options.find((o) => o.capo === capo)
       const voicings = shapes.map((c, i) => (frets[i] ? voicingFrom(frets[i]!) : (at?.voicings[i] ?? voicingsFor(c, undefined, 1)[0])))
       if (voicings.every(Boolean)) {
-        options = [{ capo, shapes, voicings, effort: -1 }, ...options.filter((o) => o.capo !== capo)]
+        options = [{ capo, shapes, voicings, effort: -1, tunings }, ...options.filter((o) => o.capo !== capo)]
         mine = true
       }
     }
+    const heard = base.map((c) => shiftChord(c, shift))
     return {
-      bars: bars.length,
+      bars: barsOf.length,
       slots,
       labels: slots.map(() => ''),
-      heard: base.map((c) => shiftChord(c, shift)),
+      heard,
       options,
       mine,
+      names: flat.map((x, i) => (mod12(shift) ? chordName(heard[i]) : x.it.name)),
     }
   }
   return null
@@ -208,7 +267,12 @@ export function savedSub(s: Saved): string {
   }
   const seq = sequenceOf(s)
   if (!seq || !seq.heard.length) return 'No chords yet'
-  return pretty(seq.heard.map(chordName).join(' '))
+  return pretty((seq.names ?? seq.heard.map(chordName)).join(' '))
+}
+
+/** Your own copy of a progression, chord by chord (easiest shapes, so you can pick your own). */
+export function itemsOf(seq: Sequence): OwnChord[] {
+  return seq.slots.map((sl, i) => ({ chord: chordId(seq.heard[i]), name: seq.names?.[i] ?? chordName(seq.heard[i]), ...(i > 0 && seq.slots[i - 1].bar === sl.bar ? { shared: true } : {}) }))
 }
 
 /** Your own copy of a library progression, as chords you can edit: "G D Em C". */

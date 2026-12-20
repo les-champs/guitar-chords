@@ -75,10 +75,15 @@ export interface Saved {
   /** Your own progression: the chords as you typed them, bars split by spaces ("Am F C,G G"). */
   chords?: string
   /**
-   * Your own progression: the exact shape you picked for each chord, in playing order
-   * (standard tuning; null where the app picks the easiest).
+   * Older own progressions: the shape picked for each chord, in playing order (standard
+   * tuning; null = easiest). Newer ones keep `items` instead; `ownItems` reads both.
    */
   shapes?: (number[] | null)[]
+  /**
+   * Your own progression, chord by chord in playing order: which chord, and the exact shape
+   * and tuning you picked. When present it is the truth; `chords` is then just its names.
+   */
+  items?: OwnChord[]
   /** Your own progression: how many semitones you've moved it from how you typed it. */
   shift?: number
   /** Your name for it (own progressions; others show their own name when empty). */
@@ -87,6 +92,20 @@ export interface Saved {
   /** Lower comes first. */
   order: number
   createdAt: number
+}
+
+/** One chord in a progression of your own, exactly as you added it. */
+export interface OwnChord {
+  /** The chord's id ("9:m7", "0:maj/7", "2:mylx3k9" for a chord type of yours). */
+  chord: string
+  /** Its name when you added it ("B♭", or the name you gave a custom shape). */
+  name: string
+  /** The exact shape you picked, in `tuning`. Absent: the app picks the easiest (standard tuning). */
+  frets?: number[]
+  /** The tuning the shape is played in ("standard", "dadgad", "custom:38,45,…"). */
+  tuning?: string
+  /** Shares a bar with the chord before it (two beats each). */
+  shared?: boolean
 }
 
 /** A chord type you made in the builder: its name after the root, and its notes as intervals from the root. */
