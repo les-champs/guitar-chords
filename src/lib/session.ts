@@ -2,6 +2,8 @@ import { PATH } from '../data/path'
 import type { QuizMode } from './db'
 import { pairKey, pairName, PATH_ITEMS, pathItem, type PathItem } from './path'
 import { isDueToday, type ReviewGrade } from './srs'
+import { nextTempo, runKey } from './stats'
+import { keyName, playableWith, progressionById } from './theory/progressions'
 
 /**
  * The daily session: a short plan built fresh each day from your progress.
@@ -10,6 +12,7 @@ import { isDueToday, type ReviewGrade } from './srs'
  *   changes  one-minute changes on your slowest pair
  *   quiz     name the chord, from its diagram or its sound
  *   play     play the chord you're shown; the mic checks it (only with the mic on)
+ *   run      play a progression in time, once your chords make one (every other day)
  */
 export type Step =
   | { kind: 'review'; items: string[] }
@@ -17,6 +20,7 @@ export type Step =
   | { kind: 'changes'; pair: string }
   | { kind: 'quiz'; mode: QuizMode; items: string[] }
   | { kind: 'play'; items: string[] }
+  | { kind: 'run'; prog: string; key: number; bpm: number }
 
 /** The parts of a progress record the planner needs. */
 export interface Known {
@@ -35,6 +39,8 @@ export interface PlanInput {
   introducedToday: number
   /** The mic is on: add a Play it test. */
   mic?: boolean
+  /** Best tempo per progression@key, for a progression run. */
+  runBest?: Map<string, number>
 }
 
 export const PLAY_COUNT = 6
@@ -153,8 +159,12 @@ export function planSession(input: PlanInput): Step[] {
 
   const playing = input.mic && items.length >= 2
   if (playing) steps.push({ kind: 'play', items: playItems(sim, now) })
+  // A progression run every other day once your chords make one; the quiz on the other days.
+  const even = now.getDate() % 2 === 0
+  const run = even ? playableWith(new Set(items.map((i) => i.name))) : null
+  if (run) steps.push({ kind: 'run', ...run, bpm: nextTempo(input.runBest?.get(runKey(run.prog, run.key))) })
   // With the mic on, the name-it quiz comes every other day instead of daily.
-  if (items.length >= 3 && (!playing || now.getDate() % 2 === 1)) {
+  if (!run && items.length >= 3 && (!playing || !even)) {
     // Name-by-sound once you know a handful; until then, from the diagram.
     const mode: QuizMode = items.length >= 5 && now.getDate() % 2 === 0 ? 'sound' : 'diagram'
     steps.push({ kind: 'quiz', mode, items: items.map((i) => i.key) })
@@ -184,7 +194,13 @@ export function stepMinutes(s: Step): number {
   if (s.kind === 'new') return 3
   if (s.kind === 'changes') return 3
   if (s.kind === 'play') return 2
+  if (s.kind === 'run') return 3
   return 2
+}
+
+function runLabel(prog: string, key: number): string {
+  const p = progressionById(prog)
+  return p ? `${p.name} in ${keyName(key, p.minor)}` : prog
 }
 
 export function stepLabel(s: Step): { what: string; detail: string } {
@@ -192,5 +208,6 @@ export function stepLabel(s: Step): { what: string; detail: string } {
   if (s.kind === 'new') return { what: 'New chord', detail: pathItem(s.item)?.name ?? '?' }
   if (s.kind === 'changes') return { what: 'Changes', detail: pairName(s.pair) }
   if (s.kind === 'play') return { what: 'Play it', detail: 'mic check' }
+  if (s.kind === 'run') return { what: 'Progression', detail: runLabel(s.prog, s.key) }
   return { what: 'Name it', detail: s.mode === 'sound' ? 'by ear' : 'from the diagram' }
 }

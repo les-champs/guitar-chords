@@ -406,3 +406,63 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .tuner-strings .key { flex: 1; min-width: 0; padding-left: 8px; padding-right: 8px; }
 .tuner-strings .key.near:not(.on) { box-shadow: inset 0 0 0 1px var(--lcd-dim), 0 3px 0 var(--mod-lo); }
 .shortcut-group { grid-column: 1 / -1; margin-top: 8px; }
+
+/* ── Step 4: songs (progressions), runs, tuning editor ── */
+.seg.views button { font-size: 13px; padding: 8px 2px; }
+.prog-row { align-items: baseline; }
+.prog-row-name { font-weight: 500; min-width: 0; white-space: nowrap; }
+.prog-row .row-sub { text-align: right; }
+.prog-row[aria-current='true'] .prog-row-name::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 8px var(--lamp); vertical-align: 1px; }
+.prog-stage { grid-template-rows: auto minmax(0, 1fr); }
+.prog-stage .stage-title h1 { font-size: 30px; font-family: var(--sans); }
+.prog-in { font-size: 22px; color: var(--lcd-dim); margin-left: 6px; }
+.prog-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-content: center; overflow-y: auto; min-height: 0; }
+.prog-cards.n2 { grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; }
+.prog-cards.n12 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.prog-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 8px; border-radius: 10px;
+  border: 1px solid var(--lcd-faint); background: transparent; color: var(--lcd-ink); cursor: pointer; font: inherit;
+}
+.prog-card:hover { border-color: var(--lcd-dim); }
+.prog-card.now { border-color: var(--lcd-ink); box-shadow: 0 0 14px rgb(166 240 191 / 0.25), inset 0 0 0 1px var(--lcd-ink); }
+.prog-card .diagram { height: 130px; width: auto; max-width: 100%; }
+.prog-cards.n12 .prog-card .diagram { height: 92px; }
+.prog-num { font-size: 13px; color: var(--lcd-dim); }
+.prog-chord { font-size: 26px; line-height: 1.1; }
+.prog-shape { font-size: 12px; color: var(--lcd-dim); }
+.prog-new { font-size: 11px; color: #ffb59c; }
+.prog-keys { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.prog-keys .roots { flex: 1 1 380px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.capo { display: flex; flex-direction: column; gap: 4px; flex: 0 1 260px; }
+.prog-feel { margin: 0; line-height: 1.5; }
+.bests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bests li { display: flex; justify-content: space-between; }
+.run { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.run-now { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: center; min-height: 0; }
+.run-chord, .run-next { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; }
+.run-chord .diagram { height: min(240px, 100%); width: auto; }
+.run-next { opacity: 0.6; }
+.run-next .diagram { height: 140px; width: auto; }
+.run-name { font-size: 64px; line-height: 1; }
+.run-next-name { font-size: 32px; line-height: 1; }
+.run-bars { display: flex; flex-wrap: wrap; gap: 4px; }
+.run-bar { flex: 1 0 44px; text-align: center; font: 12px var(--mono); padding: 4px 2px; border-radius: 4px; background: #13241b; color: var(--lcd-dim); }
+.run-bar.now { background: var(--lcd-ink); color: var(--lcd); }
+.run-bar.ok { background: #2f5a40; color: var(--lcd-ink); }
+.run-bar.miss { background: #4a2219; color: #ffb59c; }
+.tune-edit { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tune-col { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: center; }
+.tune-col .key { padding: 2px 0; min-height: 26px; }
+.tune-col .key:disabled { opacity: 0.35; cursor: default; }
+.tune-note { min-height: 34px !important; font-size: 14px; }
+.tune-off { font-size: 12px; color: var(--muted); }
+.tune-off.moved { color: var(--lamp); }
+.changes-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink); }
+.changed-pair { display: flex; gap: 12px; justify-content: center; }
+.changed-pair > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.changed-pair .diagram { height: 110px; width: auto; }
+@media (max-width: 760px) {
+  .prog-cards, .prog-cards.n12 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .run-now { grid-template-columns: minmax(0, 1fr); }
+  .prog-keys .roots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

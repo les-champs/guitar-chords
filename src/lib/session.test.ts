@@ -51,7 +51,9 @@ describe('session planner', () => {
     const k = [known(0, { due: new Date(NOW.getTime() - DAY) }), known(1), known(2, { due: NOW })]
     const pairBest = new Map([[pairKey(key(2), key(1)), 25]])
     const steps = planSession({ now: NOW, known: k, pairBest, introducedToday: 0 })
-    expect(steps.map((s) => s.kind)).toEqual(['review', 'new', 'changes', 'quiz'])
+    // An even day, and E and A make a progression: a run instead of the quiz.
+    expect(steps.map((s) => s.kind)).toEqual(['review', 'new', 'changes', 'run'])
+    expect(steps[3]).toEqual({ kind: 'run', prog: 'two', key: 4, bpm: 60 })
     expect(steps[0]).toEqual({ kind: 'review', items: [key(0), key(2)] })
     expect(steps[1]).toEqual({ kind: 'new', item: key(3) })
     // The new chord (A) is drilled against the one before it (E).
@@ -71,7 +73,7 @@ describe('session planner', () => {
   it('with the mic on, adds Play it, shaky chords first, and quizzes every other day', () => {
     const k = [known(0), known(1, { lastGrade: 'shaky' }), known(2), known(3)]
     const even = planSession({ now: NOW, known: k, pairBest: new Map(), introducedToday: 0, mic: true })
-    expect(even.map((s) => s.kind)).toEqual(['changes', 'play'])
+    expect(even.map((s) => s.kind)).toEqual(['changes', 'play', 'run'])
     const odd = planSession({ now: new Date(NOW.getTime() + DAY), known: k, pairBest: new Map(), introducedToday: 0, mic: true })
     expect(odd.map((s) => s.kind)).toEqual(['changes', 'play', 'quiz'])
     // Mic off: no Play it.
@@ -81,6 +83,16 @@ describe('session planner', () => {
     expect(items).toHaveLength(6)
     expect(items).toContain(key(1))
     expect(playItems(many, NOW)).toEqual(items)
+  })
+  it('runs a progression every other day, a little faster than your best', () => {
+    const k = [known(0), known(1), known(2), known(3)]
+    const odd = planSession({ now: new Date(NOW.getTime() + DAY), known: k, pairBest: new Map(), introducedToday: 0 })
+    expect(odd.some((s) => s.kind === 'run')).toBe(false)
+    expect(odd.some((s) => s.kind === 'quiz')).toBe(true)
+    const even = planSession({ now: NOW, known: k, pairBest: new Map(), introducedToday: 0, runBest: new Map([['two@4', 72]]) })
+    expect(even.find((s) => s.kind === 'run')).toEqual({ kind: 'run', prog: 'two', key: 4, bpm: 76 })
+    // Two chords that make no progression: no run.
+    expect(planSession({ now: NOW, known: [known(0), known(1)], pairBest: new Map(), introducedToday: 0 }).some((s) => s.kind === 'run')).toBe(false)
   })
   it('knows what comes next', () => {
     expect(nextItem([known(0), known(1)])?.name).toBe('E')
@@ -139,6 +151,18 @@ describe('database', () => {
     expect(p?.due).toBeInstanceOf(Date)
     expect(pathItem(p!.key)?.name).toBe('Em')
     await expect(importAll({ hello: 1 })).rejects.toThrow('not a Fret backup')
+  })
+})
+
+describe('progression runs', () => {
+  it('best tempo only counts runs that went well', async () => {
+    const { recordRun } = await import('./db')
+    const { runBests } = await import('./stats')
+    await db.attempts.clear()
+    await recordRun({ prog: 'two', key: 4, capo: 0, bpm: 60, correct: 8, total: 8, mic: true }, NOW)
+    await recordRun({ prog: 'two', key: 4, capo: 0, bpm: 80, correct: 3, total: 8, mic: true }, NOW)
+    await recordRun({ prog: 'two', key: 4, capo: 0, bpm: 68, correct: 7, total: 8, mic: false }, NOW)
+    expect(runBests(await db.attempts.toArray()).get('two@4')).toBe(68)
   })
 })
 

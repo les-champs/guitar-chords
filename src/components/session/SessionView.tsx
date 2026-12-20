@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { introduce, recordChanges, recordPlay, recordQuiz, review, type SessionRecord } from '../../lib/db'
+import { introduce, recordChanges, recordPlay, recordQuiz, recordRun, review, type SessionRecord } from '../../lib/db'
 import { pairKey, pairName, PATH_ITEMS, pathItem } from '../../lib/path'
 import { shuffle as quizShuffle } from '../../lib/quiz'
 import { canUnlock, learned, nextItem, pickPair, playItems, stepLabel, type Step } from '../../lib/session'
@@ -8,6 +8,8 @@ import { advanceSession, setSessionSub, type Data } from '../../lib/useData'
 import { ChangesStep } from './ChangesStep'
 import { NewStep } from './NewStep'
 import { PlayStep } from './PlayStep'
+import { RunStep } from './RunStep'
+import { runKey } from '../../lib/stats'
 import { QuizStep } from './QuizStep'
 import { ReviewStep } from './ReviewStep'
 
@@ -62,6 +64,8 @@ function StepView({ step, sub, data, lefty, micOn, onSub, onNext }: StepProps) {
       />
     )
   }
+  if (step.kind === 'run')
+    return <RunStep prog={step.prog} keyPc={step.key} capo={0} bpm={step.bpm} best={data.runBest.get(runKey(step.prog, step.key))} lefty={lefty} micOn={micOn} onDone={(r) => void recordRun(r)} onNext={onNext} />
   if (step.kind === 'play') return <PlayStep items={step.items} lefty={lefty} onDone={(c, t, ms) => void recordPlay(c, t, ms)} onNext={onNext} />
   return <QuizStep mode={step.mode} items={step.items} lefty={lefty} onDone={(c, t) => void recordQuiz(step.mode, c, t)} onNext={onNext} />
 }

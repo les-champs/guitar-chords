@@ -48,6 +48,28 @@ export function playHistory(attempts: Attempt[]): { day: string; correct: number
     .map((a) => ({ day: a.day, correct: a.correct ?? 0, total: a.total!, seconds: a.ms != null ? Math.round(a.ms / 100) / 10 : null }))
 }
 
+export const runKey = (prog: string, key: number) => `${prog}@${key}`
+
+/** A run counts toward your best tempo when at least 80% of the bars were clean. */
+export const RUN_PASS = 0.8
+
+/** Best tempo for each progression and key, from runs that went well. */
+export function runBests(attempts: Attempt[]): Map<string, number> {
+  const best = new Map<string, number>()
+  for (const a of attempts) {
+    if (a.kind !== 'run' || !a.prog || a.key == null || !a.bpm || !a.total) continue
+    if ((a.correct ?? 0) / a.total < RUN_PASS) continue
+    const k = runKey(a.prog, a.key)
+    best.set(k, Math.max(best.get(k) ?? 0, a.bpm))
+  }
+  return best
+}
+
+/** The tempo to try next: a little faster than your best, or a gentle 60 to start. */
+export function nextTempo(best: number | undefined): number {
+  return best ? Math.min(200, best + 4) : 60
+}
+
 /** How many things you did on each day: for the practice calendar. */
 export function activityByDay(attempts: Attempt[]): Map<string, number> {
   const out = new Map<string, number>()

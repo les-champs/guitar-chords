@@ -23,8 +23,20 @@ export const TUNINGS: Tuning[] = [
 ]
 
 export function tuningById(id: string): Tuning | undefined {
-  return TUNINGS.find((t) => t.id === id)
+  const preset = TUNINGS.find((t) => t.id === id)
+  if (preset || !id.startsWith('custom:')) return preset
+  const notes = id.slice(7).split(',').map(Number)
+  if (notes.length !== 6 || notes.some((n) => !Number.isInteger(n) || n < 28 || n > 76)) return undefined
+  return { id, name: 'Custom', notes }
 }
+
+/** How far each string is from standard tuning, in semitones (low string first). */
+export function offsetsFrom(t: Tuning, base: Tuning = STANDARD): number[] {
+  return t.notes.map((n, i) => n - base.notes[i])
+}
+
+/** Most a string may be nudged from standard: further and it goes slack or snaps. */
+export const MAX_NUDGE = { down: -5, up: 3 }
 
 /** "E A D G B E", using flats when the tuning is tuned down (Eb Ab Db …). */
 export function tuningLabel(notes: number[]): string {

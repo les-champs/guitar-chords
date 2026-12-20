@@ -23,7 +23,7 @@ export interface Attempt {
   id?: number
   at: number
   day: string
-  kind: 'new' | 'review' | 'changes' | 'quiz' | 'play'
+  kind: 'new' | 'review' | 'changes' | 'quiz' | 'play' | 'run'
   item?: string
   pair?: string
   grade?: ReviewGrade
@@ -36,8 +36,12 @@ export interface Attempt {
   mode?: QuizMode
   /** Play it: average time to find each chord the mic heard, in ms. */
   ms?: number
-  /** Changes: counted by the mic rather than by tapping. */
+  /** Changes and runs: judged by the mic rather than by you. */
   mic?: boolean
+  /** Progression run: which progression, in which key (the sounding key), with which capo. */
+  prog?: string
+  key?: number
+  capo?: number
 }
 
 /** Today's planned session and how far through it you are. */
@@ -92,6 +96,11 @@ export async function review(key: string, grade: ReviewGrade, now = new Date()) 
 
 export async function recordChanges(pair: string, count: number, bpm?: number, mic?: boolean, now = new Date()) {
   await db.attempts.add({ at: now.getTime(), day: dayKey(now), kind: 'changes', pair, count, bpm, ...(mic ? { mic } : {}) })
+}
+
+/** Progression run: bars played cleanly out of bars, at a tempo. */
+export async function recordRun(r: { prog: string; key: number; capo: number; bpm: number; correct: number; total: number; mic: boolean }, now = new Date()) {
+  await db.attempts.add({ at: now.getTime(), day: dayKey(now), kind: 'run', ...r })
 }
 
 /** Play it: how many chords you found, out of how many, and how fast on average. */

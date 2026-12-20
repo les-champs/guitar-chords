@@ -3,12 +3,14 @@ import { useEffect, useMemo } from 'react'
 import { db, type Attempt, type Progress, type SessionRecord } from './db'
 import { dayKey } from './day'
 import { planSession } from './session'
-import { pairBests, streak } from './stats'
+import { pairBests, runBests, streak } from './stats'
 
 export interface Data {
   progress: Progress[]
   attempts: Attempt[]
   pairBest: Map<string, number>
+  /** Best tempo per progression@key. */
+  runBest: Map<string, number>
   streak: number
   introducedToday: number
 }
@@ -24,6 +26,7 @@ export function useData(): Data | undefined {
       progress,
       attempts,
       pairBest: pairBests(attempts),
+      runBest: runBests(attempts),
       streak: streak(attempts.map((a) => a.day), today),
       introducedToday: attempts.filter((a) => a.kind === 'new' && a.day === today).length,
     }
@@ -45,6 +48,7 @@ export function useTodaySession(enabled: boolean, data: Data | undefined, mic = 
       known: data.progress,
       pairBest: data.pairBest,
       introducedToday: data.introducedToday,
+      runBest: data.runBest,
       mic,
     })
     // add() refuses if another render beat us to it, which is fine.

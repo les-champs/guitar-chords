@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
 import { ProgressSide } from './components/ProgressSide'
+import { ProgressionList, ProgressionScreen, ProgressionSide } from './components/Progressions'
 import { Queue } from './components/Queue'
 import { PracticeView, SessionView } from './components/session/SessionView'
 import { Settings as SettingsDialog } from './components/Settings'
@@ -14,6 +15,8 @@ import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
 import { listOrder, type LibraryMode } from './lib/display'
 import { stepLabel } from './lib/session'
+import { COMMON_KEYS, COMMON_MINOR_KEYS, keyName, progressionById } from './lib/theory/progressions'
+import { PROGRESSIONS } from './data/progressions'
 import { useData, useTodaySession } from './lib/useData'
 import { pick, strum } from './lib/audio/synth'
 import { chordFromId, chordId, chordLongName, makeChord, type Chord } from './lib/theory/chords'
@@ -23,13 +26,17 @@ import { voicingNotes } from './lib/theory/voicings'
 import { useStoredState } from './lib/useStoredState'
 
 /** Where you were: reopening the page puts you straight back here. */
-type View = 'today' | 'library' | 'stats'
+type View = 'today' | 'library' | 'songs' | 'stats'
 
 interface Place {
   view: View
   chord: string
   shape: number
   mode: LibraryMode
+  /** Songs: which progression, in which key (null: a common key), with which capo (null: easiest). */
+  prog: string
+  progKey: number | null
+  capo: number | null
 }
 
 interface Settings {
@@ -45,11 +52,12 @@ interface Settings {
   mic: boolean
 }
 
-const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful' }
+const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null }
 const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false }
 const VIEWS: { id: View; label: string }[] = [
   { id: 'today', label: 'Today' },
-  { id: 'library', label: 'Library' },
+  { id: 'library', label: 'Chords' },
+  { id: 'songs', label: 'Songs' },
   { id: 'stats', label: 'Stats' },
 ]
 
@@ -70,6 +78,8 @@ export default function App() {
   const data = useData()
   const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
+  const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
+  const progKey = place.progKey ?? (prog.minor ? COMMON_MINOR_KEYS[0] : COMMON_KEYS[0])
 
   const chord: Chord = chordFromId(place.chord) ?? chordFromId(START.chord)!
   const tuning = tuningById(settings.tuning) ?? STANDARD
@@ -86,12 +96,9 @@ export default function App() {
   const goChord = (id: string) => update({ chord: id, shape: 0 })
   const goShape = (i: number) => update({ shape: Math.max(0, Math.min(voicings.length - 1, i)) })
 
-  const doStrum = useCallback(
-    (how: 'down' | 'up' | 'arp') => {
-      if (voicing) strum(voicingNotes(voicing.frets, tuning), how)
-    },
-    [voicing, tuning],
-  )
+  const doStrum = (how: 'down' | 'up' | 'arp') => {
+    if (voicing) strum(voicingNotes(voicing.frets, tuning), how)
+  }
   const pluckString = (s: number, fret?: number) => {
     const f = fret ?? voicing?.frets[s] ?? 0
     if (f >= 0) pick(tuning.notes[s] + f, s)
@@ -136,7 +143,7 @@ export default function App() {
 
   const go = (v: View) => update({ view: v })
   const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : 'chords', run: () => go(v.id) })),
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'progressions play along run' : 'chords library', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -145,6 +152,7 @@ export default function App() {
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
     { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
+    ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: p.numerals.join(' ') + ' song', run: () => update({ view: 'songs', prog: p.id, progKey: null, capo: null }) })),
     { id: 'tuner', title: 'Tuner', keys: view === 'today' ? undefined : 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
     { id: 'mic', title: settings.mic ? 'Stop using the mic in sessions' : 'Use the mic to check what I play', words: 'microphone listen play it', run: () => set({ mic: !settings.mic }) },
     { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
@@ -158,12 +166,21 @@ export default function App() {
       ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
       : view === 'stats'
         ? `${data?.progress.length ?? 0} chords learned · streak ${data?.streak ?? 0}`
+        : view === 'songs'
+          ? `${prog.name.toLowerCase()} in ${keyName(progKey, prog.minor)} · ${prog.numerals.join(' ')}`
         : !settings.daily
           ? `free practice · streak ${data?.streak ?? 0}`
           : step
             ? `next: ${stepLabel(step).what.toLowerCase()} ${stepLabel(step).detail} · streak ${data?.streak ?? 0}`
             : `done for today · streak ${data?.streak ?? 0}`
-  const hints = view === 'library' ? 'space hear · ←→ shape · ↑↓ chord · T tuner · ⌘K search · ? keys' : view === 'stats' ? 'T tuner · ⌘K search · ? keys' : '⌘K search · ? keys'
+  const hints =
+    view === 'library'
+      ? 'space hear · ←→ shape · ↑↓ chord · T tuner · ⌘K search · ? keys'
+      : view === 'songs'
+        ? 'space play along · ←→ key · ↑↓ tempo · R run · T tuner · ⌘K search'
+        : view === 'stats'
+          ? 'T tuner · ⌘K search · ? keys'
+          : '⌘K search · ? keys'
   const overdue = backupReminder(data?.attempts.length ? Math.min(...data.attempts.map((a) => a.at)) : undefined)
 
   return (
@@ -190,6 +207,13 @@ export default function App() {
         </div>
         {view === 'library' ? (
           <Library mode={place.mode} onMode={(mode) => update({ mode })} useful={useful} current={named} onPick={goChord} />
+        ) : view === 'songs' ? (
+          <>
+            <div className="mod-head">
+              <span className="lbl">Progressions</span>
+            </div>
+            <ProgressionList current={prog.id} onPick={(id) => update({ prog: id, progKey: null, capo: null })} />
+          </>
         ) : (
           <Queue record={session} data={data} daily={settings.daily} />
         )}
@@ -221,9 +245,28 @@ export default function App() {
         ) : (
           <section className="mod screen" aria-busy="true" />
         ))}
+      {view === 'songs' && (
+        <ProgressionScreen
+          key={prog.id}
+          prog={prog}
+          keyPc={progKey}
+          capo={place.capo}
+          data={data}
+          lefty={settings.lefty}
+          micOn={settings.mic}
+          onKey={(pc) => update({ progKey: pc, capo: null })}
+          onCapo={(capo) => update({ capo })}
+        />
+      )}
       {view === 'stats' && <StatsView data={data} />}
 
-      {view === 'library' ? <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} /> : <ProgressSide data={data} />}
+      {view === 'library' ? (
+        <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
+      ) : view === 'songs' ? (
+        <ProgressionSide prog={prog} keyPc={progKey} data={data} />
+      ) : (
+        <ProgressSide data={data} />
+      )}
 
       <footer className="lcd status mono">
         <button className="status-cmd" onClick={() => setPalette(true)}>

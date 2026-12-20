@@ -11,7 +11,10 @@ npm run dev
 
 Then open the address it prints (http://localhost:5173 or similar).
 
-## What's here (steps 1–3 of the plan)
+## What's here (all four steps of the plan)
+
+- **Songs**: 14 chord progressions (three-chord trick, pop four, 12-bar blues, Andalusian …) as Roman numerals, in any key, with a capo suggestion that turns hard keys into easy open shapes. Play along with strummed backing, or take a **progression run**: a count-in, then the progression in time with the next chord shown a bar ahead. The mic checks each bar (or you say how it went), and a clean run sets your best tempo. Once your chords make a progression, runs show up in the daily session.
+- **Custom tunings**: nudge any string up or down a semitone at a time. **What changed** shows how your standard shape moves to keep the same notes.
 
 - **Mic** (turn on in Settings): **Play it** shows a chord name, you play it, and the mic confirms it and times how fast you found it. In the changes drill the mic can count your changes. Sound is analysed live in the browser, never recorded or sent. The mic tells right chords from wrong ones well but can miss one muted string, so you can always grade yourself.
 - **Tuner** (Tune button, or T): pluck a string to see how far off it is, for whichever tuning you picked (drop D, open G …). Click a string to hear its target note.

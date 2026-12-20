@@ -6,6 +6,7 @@ import { learned } from '../lib/session'
 import { formatDue } from '../lib/srs'
 import { activityByDay, pairHistory, playHistory, quizHistory } from '../lib/stats'
 import { pretty } from '../lib/theory/notes'
+import { keyName, progressionById } from '../lib/theory/progressions'
 import type { Data } from '../lib/useData'
 
 const GRADE_LABEL = { missed: 'Missed', shaky: 'Shaky', good: 'Got it', easy: 'Easy' } as const
@@ -145,6 +146,27 @@ export function StatsView({ data }: { data: Data | undefined }) {
                 ))}
               </div>
             </div>
+
+            {data.runBest.size > 0 && (
+              <div className="stats-block">
+                <h2>Progressions: best clean tempo</h2>
+                <table className="chord-table">
+                  <tbody>
+                    {[...data.runBest].map(([k, bpm]) => {
+                      const [id, key] = k.split('@')
+                      const p = progressionById(id)
+                      return (
+                        <tr key={k}>
+                          <td>{p?.name ?? id}</td>
+                          <td className="mono">{pretty(keyName(Number(key), p?.minor))}</td>
+                          <td className="mono">{bpm} bpm</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {items.length > 0 && (
               <div className="stats-block">
