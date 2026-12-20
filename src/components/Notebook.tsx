@@ -55,7 +55,7 @@ export function NotebookList({ items, current, onPick }: ListProps) {
           <div className="note-empty">
             <p className="fine">Your songwriting notebook. Keep chords and progressions here to come back to.</p>
             <p className="fine">
-              Press <kbd>S</kbd> (or Save) on any chord in Chords, or any progression in Progressions, to keep it here in the key you're looking at. Or write your own
+              Press <kbd>S</kbd> (or Save) on any progression in Progressions to keep it here in the key you're looking at. Or write your own
               progression from chord names.
             </p>
           </div>
@@ -588,7 +588,7 @@ export function NotebookSide({ item, items, onPick }: SideProps) {
       <section className="mod" aria-label="How the notebook works">
         <div className="lbl">How it works</div>
         <p className="fine">
-          <kbd>S</kbd> in Chords keeps that exact shape; in Progressions it keeps the progression in the key on screen. Change the key or capo here and the notebook remembers it.
+          <kbd>S</kbd> in Progressions keeps the progression in the key on screen (in Chords, <kbd>S</kbd> adds the shape to your favorites). Change the key or capo here and the notebook remembers it.
         </p>
         <p className="fine">Write your own from chord names, or copy a library progression to change its chords. It's all kept in this browser, and in your backups.</p>
       </section>

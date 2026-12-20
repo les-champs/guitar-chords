@@ -16,7 +16,7 @@ import { StatsView } from './components/StatsView'
 import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
-import { addSaved, writeNew, findChord, findProg, removeSaved, restoreSaved, savedTitle, useNotebook } from './lib/notebook'
+import { addSaved, writeNew, findProg, removeSaved, restoreSaved, savedTitle, useNotebook } from './lib/notebook'
 import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
 import type { Shelved } from './lib/db'
 import { showToast } from './lib/toast'
@@ -189,23 +189,16 @@ export default function App() {
     update({ view: 'build', build: formatFrets(voicing.frets), buildAt: Math.min(MAX_START, fretWindow(voicing.frets).start) })
   }
 
-  // Save to the notebook, or take back out: the chord shape on screen, or the progression in its key.
-  const savedChord = voicing ? findChord(notebook, chordId(chord), voicing.frets, tuning.id) : undefined
+  // Save the progression on screen, in its key, to the notebook (or take it back out).
   const savedProg = findProg(notebook, prog.id, progKey)
-  const toggleSave = async (what: 'chord' | 'prog') => {
-    const existing = what === 'chord' ? savedChord : savedProg
-    if (existing?.id) {
-      const gone = await removeSaved(existing.id)
+  const toggleSave = async () => {
+    if (savedProg?.id) {
+      const gone = await removeSaved(savedProg.id)
       if (gone) showToast(`Removed ${savedTitle(gone)} from your notebook.`, { label: 'Undo', run: () => void restoreSaved(gone) })
       return
     }
-    if (what === 'chord' && !voicing) return
-    const id =
-      what === 'chord'
-        ? await addSaved({ kind: 'chord', chord: chordId(chord), frets: voicing!.frets, tuning: tuning.id, title: chordName(named) })
-        : await addSaved({ kind: 'prog', prog: prog.id, key: progKey, capo: place.capo })
-    const name = what === 'chord' ? chordName(named) : prog.name
-    showToast(`Saved ${name} to your notebook.`, { label: 'Open', run: () => goSaved(id) })
+    const id = await addSaved({ kind: 'prog', prog: prog.id, key: progKey, capo: place.capo })
+    showToast(`Saved ${prog.name} to your notebook.`, { label: 'Open', run: () => goSaved(id) })
   }
 
   const doStrum = (how: 'down' | 'up' | 'arp') => {
@@ -245,8 +238,7 @@ export default function App() {
       else if (k === 'Escape' && help) setHelp(false)
       else if (k === 't' && view !== 'today') setTuner(true)
       else if (view !== 'library') return
-      else if (k === 's') void toggleSave('chord')
-      else if (k === 'f') void toggleFav()
+      else if (k === 's' || k === 'f') void toggleFav()
       else if (k === 'b') toBuilder()
       else if (k === ' ' || k === 'p') doStrum('down')
       else if (k === 'u') doStrum('up')
@@ -272,15 +264,14 @@ export default function App() {
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
     { id: 'favs', title: 'List my favorite chord shapes', words: 'library favourites favorites starred hearts', run: () => update({ view: 'library', mode: 'favs' }) },
     { id: 'customs', title: 'List my custom chord shapes', words: 'library custom mine builder made own', run: () => update({ view: 'library', mode: 'custom' }) },
-    ...(view === 'library' && voicing ? [{ id: 'fav-chord', title: favChord ? 'Remove this shape from my favorites' : 'Add this shape to my favorites', keys: 'F', words: 'favourite favorite heart love keep', run: () => void toggleFav() }] : []),
+    ...(view === 'library' && voicing ? [{ id: 'fav-chord', title: favChord ? 'Remove this shape from my favorites' : 'Add this shape to my favorites', keys: 'S', words: 'favourite favorite heart love keep save', run: () => void toggleFav() }] : []),
     { id: 'neck', title: settings.neck ? 'Hide the other chord notes on the neck' : 'Show every chord note on the neck', keys: 'N', words: 'fretboard', run: () => set({ neck: !settings.neck }) },
     { id: 'intervals', title: settings.intervals ? 'Show note names under the strings' : 'Show intervals (1 3 5) under the strings', keys: 'I', words: 'theory degrees', run: () => set({ intervals: !settings.intervals }) },
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
     { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
     ...(view === 'library' && voicing ? [{ id: 'to-builder', title: 'Change this shape in the builder', keys: 'B', words: 'build edit make new chord', run: toBuilder }] : []),
-    ...(view === 'library' && voicing ? [{ id: 'save-chord', title: savedChord ? 'Remove this shape from my notebook' : 'Save this chord shape to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('chord') }] : []),
-    ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave('prog') }] : []),
+    ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave() }] : []),
     { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
     ...(notebook ?? []).map((n) => ({ id: `saved-${n.id}`, title: `Notebook: ${savedTitle(n)}`, words: 'notebook saved mine ' + (n.note ?? ''), run: () => goSaved(n.id!) })),
     ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? []), ...p.songs].join(' ') + ' song', run: () => goProg(p.id) })),
@@ -310,7 +301,7 @@ export default function App() {
             : `done for today · streak ${data?.streak ?? 0}`
   const hints =
     view === 'library'
-      ? 'space hear · ←→ shape · ↑↓ chord · F favorite · S save · B build · ⌘K search'
+      ? 'space hear · ←→ shape · ↑↓ chord · S favorite · B build · ⌘K search · ? keys'
       : view === 'build'
         ? 'space hear · A one by one · ←→ frets · X clear · S save · O open · I 1 3 5'
       : view === 'songs'
@@ -396,8 +387,6 @@ export default function App() {
           intervals={settings.intervals}
           onToggleNeck={() => set({ neck: !settings.neck })}
           onToggleIntervals={() => set({ intervals: !settings.intervals })}
-          saved={!!savedChord}
-          onSave={() => void toggleSave('chord')}
           fav={!!favChord}
           onFav={() => void toggleFav()}
           onStrum={doStrum}
@@ -448,7 +437,7 @@ export default function App() {
           onCapo={(capo) => update({ capo })}
           onPick={goProg}
           saved={!!savedProg}
-          onSave={() => void toggleSave('prog')}
+          onSave={() => void toggleSave()}
         />
       )}
       {view === 'notebook' && (

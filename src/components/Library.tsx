@@ -86,7 +86,7 @@ export function Library({ mode, onMode, useful, current, onPick, frets, tuning, 
             <div className="note-empty">
               <p className="fine">Your favorite chord shapes, all in one place.</p>
               <p className="fine">
-                Press <kbd>F</kbd> (or ♡ Favorite) on any shape in Chords to keep it here: that exact shape, in the tuning you're in.
+                Press <kbd>S</kbd> (or ♡ Favorite) on any shape in Chords to keep it here: that exact shape, in the tuning you're in.
               </p>
             </div>
           )

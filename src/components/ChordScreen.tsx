@@ -5,7 +5,6 @@ import type { Voicing } from '../lib/theory/voicings'
 import { shapeTag, shortShape } from '../lib/display'
 import { ChordDiagram } from './ChordDiagram'
 import { Fretboard } from './Fretboard'
-import { SaveKey } from './SaveKey'
 
 interface Props {
   chord: Chord
@@ -18,10 +17,7 @@ interface Props {
   intervals: boolean
   onToggleNeck: () => void
   onToggleIntervals: () => void
-  /** Whether this shape is in your notebook; Save adds it or takes it out. */
-  saved: boolean
-  onSave: () => void
-  /** Whether this shape is one of your favorites; F adds it or takes it out. */
+  /** Whether this shape is one of your favorites; S (or F) adds it or takes it out. */
   fav: boolean
   onFav: () => void
   onStrum: (how: 'down' | 'up' | 'arp') => void
@@ -51,7 +47,7 @@ export function ChordScreen(p: Props) {
             disabled={!v}
             title={p.fav ? 'In your favorites (Chords › Favorites). Click to take it out.' : 'Keep this shape in Chords › Favorites'}
           >
-            {p.fav ? '♥ Favorite' : '♡ Favorite'} <kbd>F</kbd>
+            {p.fav ? '♥ Favorite' : '♡ Favorite'} <kbd>S</kbd>
           </button>
         </span>
       </div>
@@ -121,7 +117,6 @@ export function ChordScreen(p: Props) {
         <button className={`key${p.neck ? ' on' : ''}`} aria-pressed={p.neck} onClick={p.onToggleNeck}>
           All notes <kbd>N</kbd>
         </button>
-        <SaveKey saved={p.saved} onSave={p.onSave} disabled={!v} />
       </div>
     </section>
   )
