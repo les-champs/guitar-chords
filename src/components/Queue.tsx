@@ -41,7 +41,6 @@ export function Queue({ record, data, daily }: Props) {
       ) : (
         <>
           <div className="lbl">Free practice</div>
-          <p className="fine">The daily session is off: pick any drill in the middle. Turn it back on in Settings.</p>
         </>
       )}
 

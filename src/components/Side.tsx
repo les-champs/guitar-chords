@@ -18,15 +18,12 @@ interface Props {
 
 const STRING_ORD = ['6th', '5th', '4th', '3rd', '2nd', '1st']
 
-const FINGER_NAMES = ['', 'index', 'middle', 'ring', 'little']
-
 /** Right column: the chord's notes, how the shape is played, and the tuning. */
 export function Side({ chord, voicing, tuning, onTuning, onNote, lefty }: Props) {
   const tones = spelledTones(chord)
   // Play each chord tone in the octave above the low E string's root.
   const base = 48 + chord.root
   const bars = voicing ? difficultyBars(voicing.difficulty) : 0
-  const used = voicing ? [...new Set(voicing.fingers.filter((f) => f > 0))].sort() : []
 
   return (
     <div className="side">
@@ -43,30 +40,14 @@ export function Side({ chord, voicing, tuning, onTuning, onNote, lefty }: Props)
       </section>
 
       {voicing && (
-        <section className="mod" aria-label="How to play this shape">
-          <div className="lbl">Shape</div>
-          <div className="lcd shape-read mono">
-            <div className="shape-row">
-              {voicing.frets.map((f, s) => (
-                <span key={s}>{f < 0 ? '×' : f}</span>
-              ))}
-            </div>
-            <div className="shape-row dim">
-              {voicing.fingers.map((f, s) => (
-                <span key={s}>{f || '·'}</span>
-              ))}
-            </div>
-          </div>
+        <section className="mod" aria-label="Difficulty">
+          <div className="lbl">Difficulty</div>
           <div className="meter" aria-label={`Difficulty ${bars} of 5`}>
             {[1, 2, 3, 4, 5].map((i) => (
               <span key={i} className={i <= bars ? 'lit' : ''} />
             ))}
             <span className="lbl">{['', 'Easy', 'Fairly easy', 'Medium', 'Hard', 'Very hard'][bars]}</span>
           </div>
-          <p className="fine">
-            {used.length ? `Fingers: ${used.map((f) => FINGER_NAMES[f]).join(', ')}.` : 'No fingers needed.'}
-            {voicing.barre && ` Lay your ${FINGER_NAMES[voicing.barre.finger ?? 1]} finger flat across fret ${voicing.barre.fret}.`}
-          </p>
         </section>
       )}
 
@@ -124,7 +105,6 @@ function TuningEditor({ tuning, onTuning, onNote }: { tuning: Tuning; onTuning: 
           </div>
         ))}
       </div>
-      <p className="fine">▲ ▼ tune a string a semitone up or down from standard (numbers show how far). Click a note to hear it; the Tuner checks your strings.</p>
     </>
   )
 }

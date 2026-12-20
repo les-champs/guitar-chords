@@ -36,27 +36,24 @@ export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }
           <input type="checkbox" checked={daily} onChange={(e) => onDaily(e.target.checked)} />
           <span>
             <b>Daily session</b>
-            <small>A ready-made plan each day. Off: free practice, you pick the drills.</small>
           </span>
         </label>
         <label className="switch">
           <input type="checkbox" checked={mic} onChange={(e) => onMic(e.target.checked)} />
           <span>
             <b>Use the mic</b>
-            <small>Adds Play it to your sessions (play the chord, the mic checks it) and lets the mic count chord changes. Sound is analysed live in this browser and never recorded or sent. Takes effect from the next session; “Plan today’s session again” below adds it today.</small>
           </span>
         </label>
         <label className="switch">
           <input type="checkbox" checked={lefty} onChange={(e) => onLefty(e.target.checked)} />
           <span>
             <b>Left-handed diagrams</b>
-            <small>Mirror chord charts and the neck.</small>
           </span>
         </label>
 
         <div className="setting-block">
           <b>Backup</b>
-          <small className="fine">Your progress lives only in this browser. Last backup: {formatAgo(backedUp)}.</small>
+          <small className="fine">Last backup: {formatAgo(backedUp)}.</small>
           <div className="keys">
             <button
               className="key"
@@ -95,10 +92,9 @@ export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }
                 setPersisted(await requestPersist())
               }}
             >
-              Ask the browser to keep my data safe
+              Keep my data safe
             </button>
           )}
-          {persisted && <small className="fine">The browser has agreed to keep this site's data.</small>}
         </div>
 
         <div className="setting-block">

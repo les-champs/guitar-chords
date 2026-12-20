@@ -11,11 +11,8 @@ import {
   BEATS_PER_BAR,
   chordsIn,
   fingerings,
-  groupLabel,
   keyName,
-  knows,
   numeralHint,
-  numeralsText,
   progressionById,
   relatedTo,
   searchProgressions,
@@ -62,10 +59,6 @@ export function ProgressionList({ current, onPick }: ListProps) {
 
   return (
     <>
-      <div className="mod-head">
-        <span className="lbl">Progressions</span>
-        <span className="lbl mono">{LIBRARY.length} · <span title="Every entry with its variations">{PROGRESSION_COUNT}</span></span>
-      </div>
       <label className="prog-search lcd">
         <span className="prompt">›</span>
         <input
@@ -78,8 +71,8 @@ export function ProgressionList({ current, onPick }: ListProps) {
               input.current?.blur()
             } else if (e.key === 'Enter' && hits[0]) onPick(hits[0].prog.id, hits[0].key)
           }}
-          placeholder="Song, name, ii V I, or Am F C G"
-          aria-label="Search progressions by name, song, numerals or chords"
+          placeholder="Search: name, ii V I, Am F C G"
+          aria-label="Search progressions"
           spellCheck={false}
         />
         {query && (
@@ -91,7 +84,7 @@ export function ProgressionList({ current, onPick }: ListProps) {
       <div className="list" ref={list}>
         {query ? (
           <div className="list-group">
-            <div className="lbl">{hits.length ? `${hits.length} found` : 'Nothing found. Try a name (blues), a song, numerals (ii V I) or chords (Am F C G).'}</div>
+            <div className="lbl">{hits.length ? `${hits.length} found` : 'Nothing found'}</div>
             {hits.slice(0, 80).map((h) => (
               <button key={h.prog.id + (h.key ?? '')} className="row prog-row" aria-current={h.prog.id === current.id} onClick={() => onPick(h.prog.id, h.key)}>
                 <span className="prog-row-name">{h.prog.name}</span>
@@ -105,16 +98,10 @@ export function ProgressionList({ current, onPick }: ListProps) {
               <div className="lbl prog-group">{g.label}</div>
               {LIBRARY.filter((e) => e.group === g.id).map((e) => {
                 const p = progressionById(e.id)!
-                const versions = variationsOf(e.id).length
                 return (
                   <button key={e.id} className="row prog-row" aria-current={e.id === current.entry.id} onClick={() => onPick(e.id)}>
                     <span className="prog-row-name">{e.name}</span>
                     <span className="row-sub mono">{preview(p)}</span>
-                    {versions > 0 && (
-                      <span className="prog-versions" title={`${versions} variation${versions > 1 ? 's' : ''}`}>
-                        +{versions}
-                      </span>
-                    )}
                   </button>
                 )
               })}
@@ -125,8 +112,6 @@ export function ProgressionList({ current, onPick }: ListProps) {
     </>
   )
 }
-
-const PROGRESSION_COUNT = LIBRARY.reduce((n, e) => n + 1 + variationsOf(e.id).length, 0)
 
 interface ScreenProps {
   prog: Progression
@@ -243,18 +228,12 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
 
   return (
     <section className="mod screen" aria-label="Progression">
-      <div className="mod-head">
-        <span className="lbl">{groupLabel(prog.entry.group)}</span>
-        <span className="lbl mono prog-numerals" title="The progression in Roman numerals: the same in every key">
-          {pretty(numeralsText(prog))}
-        </span>
-      </div>
       <div className="lcd stage prog-stage">
         <div className="stage-title">
           <h1>
             {prog.entry.name} <span className="mono prog-in">in {pretty(keyName(keyPc, prog.minor))}</span>
           </h1>
-          <span className="lbl-lcd right">{fing.capo ? `capo ${fing.capo} · shapes in ${pretty(keyName(keyPc - fing.capo, prog.minor))}` : 'no capo'}</span>
+          {fing.capo > 0 && <span className="lbl-lcd right">capo {fing.capo} · shapes in {pretty(keyName(keyPc - fing.capo, prog.minor))}</span>}
         </div>
         {(versions.length > 1 || twins.length > 0) && (
           <div className="prog-versions-row" role="tablist" aria-label="Versions">
@@ -281,13 +260,12 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
                     key={i}
                     className={`prog-card${i === slot ? ' now' : ''}${half ? ' half' : ''}`}
                     onClick={() => strum(sounding(fing.voicings[i].frets, fing.capo))}
-                    title={`Bar ${b + 1}. ${numeralHint(sl.numeral)}. ${half ? 'Two beats. ' : ''}Click to hear it.`}
+                    title={numeralHint(sl.numeral)}
                   >
                     <span className="prog-num mono">{pretty(sl.numeral)}</span>
                     <span className="prog-chord mono">{pretty(chordName(heard[i]))}</span>
                     <ChordDiagram chord={c} voicing={fing.voicings[i]} tuning={STANDARD} lefty={lefty} compact />
                     {fing.capo > 0 && <span className="prog-shape">shape {pretty(chordName(c))}</span>}
-                    {data && !knows(known, c) && fing.shapes.findIndex((x) => chordName(x) === chordName(c)) === i && <span className="prog-new">new</span>}
                   </button>
                 )
               })}
@@ -348,33 +326,18 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
   )
 }
 
-/** Right panel: what the progression is, where you've heard it, how to read it, related ones, and your best tempos. */
-export function ProgressionSide({ prog, keyPc, data, onPick }: { prog: Progression; keyPc: number; data: Data | undefined; onPick: (id: string) => void }) {
+/** Right panel: what the progression is, related ones, and your best tempos. */
+export function ProgressionSide({ prog, data, onPick }: { prog: Progression; data: Data | undefined; onPick: (id: string) => void }) {
   const entry = prog.entry
   const versions = [entry.id, ...variationsOf(entry.id).map((v) => v.id)]
   const bests = ALL_KEYS.flatMap((k) => versions.map((id) => ({ k, id, bpm: data?.runBest.get(runKey(id, k)) }))).filter((b) => b.bpm)
-  const songs = prog.variation ? (prog.songs.length ? prog.songs : (entry.songs ?? [])) : prog.songs
   const related = relatedTo(prog)
-  const sample = slotsOf(prog).slice(0, 3)
-  const sampleChords = chordsIn(prog, keyPc).slice(0, 3)
   return (
     <div className="side">
       <section className="mod" aria-label="About">
-        <div className="lbl">About{prog.variation ? `: ${prog.variation.name.toLowerCase()}` : ''}</div>
         <p className="prog-feel">{prog.feel}</p>
-        {prog.variation && <p className="fine">{entry.about}</p>}
         {!prog.variation && entry.aka?.length ? <p className="fine">Also called {entry.aka.map(pretty).join(', ')}.</p> : null}
       </section>
-      {songs.length > 0 && (
-        <section className="mod" aria-label="Heard in">
-          <div className="lbl">Heard in{prog.variation && !prog.songs.length ? ' (the original)' : ''}</div>
-          <ul className="prog-songs">
-            {songs.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        </section>
-      )}
       {related.length > 0 && (
         <section className="mod" aria-label="Related">
           <div className="lbl">Related</div>
@@ -388,16 +351,9 @@ export function ProgressionSide({ prog, keyPc, data, onPick }: { prog: Progressi
           </div>
         </section>
       )}
-      <section className="mod" aria-label="Reading the numerals">
-        <div className="lbl">Reading the numerals</div>
-        <p className="fine">
-          Each numeral is a chord, counted up the scale from the key’s home chord (I). Upper case is major, lower case minor; ♭ is one fret lower; 7 adds a seventh. A slash gives the bass note as a step of the scale (V/7 is the V chord with the 7th step in the bass). So {pretty(sample.map((s) => s.numeral).join(', '))} in {pretty(keyName(keyPc, prog.minor))} is {pretty(sampleChords.map(chordName).join(', '))}.
-        </p>
-        <p className="fine">Change key and the shapes change, but the sound of the progression doesn’t. Hover a chord to see what its numeral means.</p>
-      </section>
-      <section className="mod" aria-label="Your best tempos">
-        <div className="lbl">Your best tempos</div>
-        {bests.length ? (
+      {bests.length > 0 && (
+        <section className="mod" aria-label="Your best tempos">
+          <div className="lbl">Best tempos</div>
           <ul className="bests">
             {bests.map((b) => (
               <li key={b.id + b.k}>
@@ -409,10 +365,8 @@ export function ProgressionSide({ prog, keyPc, data, onPick }: { prog: Progressi
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="fine">None yet. A run with 80% of bars clean sets your best for that key.</p>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   )
 }

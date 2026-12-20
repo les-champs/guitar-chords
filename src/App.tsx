@@ -258,7 +258,7 @@ export default function App() {
 
   const go = (v: View) => update({ view: v })
   const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'songs progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -274,7 +274,7 @@ export default function App() {
     ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave() }] : []),
     { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
     ...(notebook ?? []).map((n) => ({ id: `saved-${n.id}`, title: `Notebook: ${savedTitle(n)}`, words: 'notebook saved mine ' + (n.note ?? ''), run: () => goSaved(n.id!) })),
-    ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? []), ...p.songs].join(' ') + ' song', run: () => goProg(p.id) })),
+    ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? [])].join(' '), run: () => goProg(p.id) })),
     { id: 'tuner', title: 'Tuner', keys: view === 'today' ? undefined : 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
     { id: 'mic', title: settings.mic ? 'Stop using the mic in sessions' : 'Use the mic to check what I play', words: 'microphone listen play it', run: () => set({ mic: !settings.mic }) },
     { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
@@ -285,7 +285,7 @@ export default function App() {
   const step = session ? session.steps[session.index] : undefined
   const status =
     view === 'build'
-      ? `builder · ${build.reading ? chordLongName(build.reading.chord) : build.ident.pcs.length >= 2 ? 'not in the library yet' : 'click the strings'} · ${formatFrets(buildFrets)}`
+      ? `${build.reading ? chordLongName(build.reading.chord) : build.ident.pcs.length >= 2 ? 'unknown chord' : 'build'} · ${formatFrets(buildFrets)}`
       : view === 'library'
       ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
       : view === 'stats'
@@ -293,7 +293,7 @@ export default function App() {
         : view === 'songs'
           ? `${prog.name.toLowerCase()} in ${keyName(progKey, prog.minor)} · ${numeralsText(prog, ' ')}`
         : view === 'notebook'
-          ? `notebook · ${notebook?.length ?? 0} kept${savedItem ? ` · ${savedTitle(savedItem).toLowerCase()}` : ''}`
+          ? (savedItem ? savedTitle(savedItem).toLowerCase() : 'notebook')
         : !settings.daily
           ? `free practice · streak ${data?.streak ?? 0}`
           : step
@@ -301,13 +301,13 @@ export default function App() {
             : `done for today · streak ${data?.streak ?? 0}`
   const hints =
     view === 'library'
-      ? 'space hear · ←→ shape · ↑↓ chord · S favorite · B build · ⌘K search · ? keys'
+      ? '←→ shape · ↑↓ chord · U up-strum · ⌘K search · ? keys'
       : view === 'build'
-        ? 'space hear · A one by one · ←→ frets · X clear · S save · O open · I 1 3 5'
+        ? 'A one by one · ←→ frets · I 1 3 5 · ⌘K search · ? keys'
       : view === 'songs'
-        ? 'space play · ←→ key · ↑↓ tempo · V version · [ ] next · F find · R run · S save'
+        ? '←→ key · ↑↓ tempo · V version · [ ] next · F find · ? keys'
         : view === 'notebook'
-          ? `space play · ←→ key · ↑↓ entry · ${savedItem?.kind === 'own' ? 'E edit' : 'C copy · O open'} · W write`
+          ? '←→ key · ↑↓ entry · ⌘K search · ? keys'
         : view === 'stats'
           ? 'T tuner · ⌘K search · ? keys'
           : '⌘K search · ? keys'
@@ -482,7 +482,7 @@ export default function App() {
       ) : view === 'library' ? (
         <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
       ) : view === 'songs' ? (
-        <ProgressionSide prog={prog} keyPc={progKey} data={data} onPick={goProg} />
+        <ProgressionSide prog={prog} data={data} onPick={goProg} />
       ) : view === 'notebook' ? (
         <NotebookSide item={savedItem} items={notebook} onPick={goSaved} />
       ) : (

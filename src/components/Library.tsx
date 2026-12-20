@@ -47,10 +47,6 @@ export function Library({ mode, onMode, useful, current, onPick, frets, tuning, 
 
   return (
     <>
-      <div className="mod-head">
-        <span className="lbl">Chords</span>
-        {(mode === 'favs' || mode === 'custom') && <span className="lbl mono">{(mode === 'favs' ? favs : customs).length || ''}</span>}
-      </div>
       <div className="seg small lib-modes" role="tablist" aria-label="Which chords to list">
         {MODES.map((m) => (
           <button key={m.id} role="tab" aria-selected={mode === m.id} onClick={() => onMode(m.id)}>
@@ -83,29 +79,19 @@ export function Library({ mode, onMode, useful, current, onPick, frets, tuning, 
               ))}
             </div>
           ) : (
-            <div className="note-empty">
-              <p className="fine">Your favorite chord shapes, all in one place.</p>
-              <p className="fine">
-                Press <kbd>S</kbd> (or ♡ Favorite) on any shape in Chords to keep it here: that exact shape, in the tuning you're in.
-              </p>
-            </div>
+            <p className="fine note-empty">None yet.</p>
           )
         ) : mode === 'custom' ? (
           <>
             {customs.length ? (
               <div className="list-group">
-                <div className="lbl">Your shapes</div>
+                {types.length > 0 && <div className="lbl">Your shapes</div>}
                 {customs.map((s) => (
                   <ShelfRow key={s.id} item={s} current={isCurrent(s)} onOpen={onOpenShape} onRemove={onRemoveShape} what="custom shapes" />
                 ))}
               </div>
             ) : (
-              <div className="note-empty">
-                <p className="fine">Shapes you make in the builder go here.</p>
-                <p className="fine">
-                  Click a shape together in Build, then press <kbd>S</kbd> (or ☆ Save). It also joins that chord's shapes, so you'll find it when you flick through them.
-                </p>
-              </div>
+              <p className="fine note-empty">None yet.</p>
             )}
             {types.length > 0 && (
               <div className="list-group">

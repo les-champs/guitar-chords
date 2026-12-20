@@ -62,6 +62,8 @@ Vite + React 19 + TypeScript, Dexie (IndexedDB), ts-fsrs (spaced review), vitest
 
 Instrument-panel style: graphite modules, raised keys, green LCD screens (`#0e1a14` background, `#a6f0bf` text), one orange accent (`#ff6a3d`, also used for roots), Inter + DM Mono, keyboard-hint row and bottom command line. Keep new UI in this style. Every action gets a keyboard shortcut, listed in the `?` panel and the README.
 
+**Keep it quiet.** The owner is the only user and knows how the site works. No explanatory paragraphs, "How it works" panels, or hint sentences; empty states are a few words ("None yet."). No labels that repeat the tab name or something already on screen. The bottom bar lists only keys that aren't already shown on a button. Song examples were removed on purpose: don't add them back.
+
 ## Keep docs current
 
 When a feature changes, update `README.md` (features + keys) and this file if a rule or gotcha changes.

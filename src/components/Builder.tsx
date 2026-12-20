@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ChordType, Saved, Shelved } from '../lib/db'
 import { MAX_START, ROWS, toggleFret, type BuildInfo } from '../lib/builder'
 import { typeUses } from '../lib/userChords'
-import { chordLongName, chordName, makeChord, spelledTones } from '../lib/theory/chords'
+import { chordLongName, chordName, spelledTones } from '../lib/theory/chords'
 import { draftChord, intervalsText, suffixProblem, type Reading } from '../lib/theory/identify'
 import { MAJOR_ROOT_NAMES, mod12, pretty } from '../lib/theory/notes'
 import type { Tuning } from '../lib/theory/tunings'
-import { formatFrets, MUTED, parseFrets, voicingNotes } from '../lib/theory/voicings'
+import { formatFrets, MUTED, parseFrets } from '../lib/theory/voicings'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
 import { TuningPanel } from './Side'
@@ -49,11 +49,8 @@ export function BuilderList({ frets, onFrets, types, saved, shelf, onOpenType, o
   }
   return (
     <>
-      <div className="mod-head">
-        <span className="lbl">Build</span>
-      </div>
       <label className="build-type">
-        <span className="lbl">Type a shape, low string first</span>
+        <span className="lbl">Shape</span>
         <input
           className="note-input mono"
           value={text}
@@ -63,16 +60,14 @@ export function BuilderList({ frets, onFrets, types, saved, shelf, onOpenType, o
           aria-invalid={bad}
           spellCheck={false}
         />
-        <span className="fine">{bad ? 'Six strings: x for muted, 0 for open, a number for the fret. Frets past 9 in brackets: x(10)(12)….' : 'x = muted, 0 = open. Or click the diagram or the neck.'}</span>
+        {bad && <span className="fine">One per string, low first: x, 0, fret. Past 9 in brackets: x(10)(12)…</span>}
       </label>
 
+      {types.length > 0 && (
       <div className="list">
         <div className="list-group">
           <div className="lbl">Your chord types</div>
-          {types.length === 0 ? (
-            <p className="fine build-none">None yet. Build a shape the app can't name and you can name it yourself: it then works in every key, in Chords and in your own progressions.</p>
-          ) : (
-            [...types]
+          {[...types]
               .sort((a, b) => a.createdAt - b.createdAt)
               .map((t) => {
                 const uses = typeUses(t.id, t.suffix, saved, shelf)
@@ -93,17 +88,10 @@ export function BuilderList({ frets, onFrets, types, saved, shelf, onOpenType, o
                     </button>
                   </div>
                 )
-              })
-          )}
-        </div>
-        <div className="list-group">
-          <div className="lbl">How it works</div>
-          <p className="fine">Put fingers on the diagram or the neck. Fret names the chord as you go and tells you whether the library already has this shape.</p>
-          <p className="fine">
-            Save keeps the shape in Chords › Custom and adds it to that chord's shapes. In Chords, <kbd>B</kbd> brings any shape here to change it.
-          </p>
+              })}
         </div>
       </div>
+      )}
     </>
   )
 }
@@ -156,14 +144,13 @@ export function BuilderScreen(p: ScreenProps) {
   })
 
   const title = !sounding ? '—' : reading ? pretty(chordName(reading.chord)) : '?'
-  const sub = !sounding
-    ? 'Click the strings to build a chord'
-    : count < 2
-      ? 'One note. Add another to make a chord.'
-      : reading
-        ? pretty(chordLongName(reading.chord)) + (reading.missing.length ? ` (no ${missingText(reading)})` : '')
-        : 'Not a chord in the library yet: you can name it (right)'
-  const tag = !reading ? null : info.index < 0 ? 'New shape' : info.mine ? 'Your shape · in Chords' : `In Chords · shape ${info.index + 1}`
+  const sub = !sounding || count < 2
+    ? ''
+    : reading
+      ? pretty(chordLongName(reading.chord)) + (reading.missing.length ? ` (no ${missingText(reading)})` : '')
+      : 'Unknown chord'
+  const tag = !reading ? null : info.index < 0 ? 'New shape' : info.mine ? 'Your shape' : `Shape ${info.index + 1} in Chords`
+  const stretch = p.frets.some((f) => f > 0) && info.voicing.fingers.every((f) => f === 0)
   const tones = spelledTones(info.chord)
   const missing = new Set(reading?.missing ?? [])
   // Hear each note an octave above the low strings.
@@ -171,19 +158,15 @@ export function BuilderScreen(p: ScreenProps) {
 
   return (
     <section className="mod screen" aria-label="Chord builder">
-      <div className="mod-head">
-        <span className="lbl">Chord builder</span>
-        <span className="lbl mono">{p.tuning.name.toLowerCase()} tuning</span>
-      </div>
-
       <div className="lcd stage">
         <div className="stage-title">
           <h1 className="mono">{title}</h1>
           <div className="stage-sub">
             <span>{sub}</span>
-            {tag && (
+            {(tag || stretch) && (
               <span className="tags">
-                <span className="tag">{tag}</span>
+                {tag && <span className="tag">{tag}</span>}
+                {stretch && <span className="tag">More than four fingers?</span>}
               </span>
             )}
           </div>
@@ -222,7 +205,6 @@ export function BuilderScreen(p: ScreenProps) {
                     </button>
                   ))}
                 </div>
-                <p className="lbl-lcd build-why">{namesHint(ident.readings[0], ident.readings[1])}</p>
               </div>
             )}
           </div>
@@ -264,13 +246,6 @@ const missingText = (r: Reading) =>
     .map((t) => t!.interval)
     .join(', ')
 
-/** Why the first name comes first, in a few words. */
-function namesHint(first: Reading, second?: Reading): string {
-  if (!second) return ''
-  if (!first.slash && second.slash) return `Same notes. ${pretty(chordName(first.chord))} comes first because its root is the lowest note.`
-  return 'Same notes, different names: click one to save it under that name.'
-}
-
 // ── Right panel ──
 
 interface SideProps {
@@ -295,69 +270,27 @@ export function BuilderSide({ info, tuning, onTuning, keep, onKeep, onNote, onCr
 
   return (
     <div className="side">
-      <section className="mod" aria-label="What it is">
-        <div className="lbl">What it is</div>
-        {count === 0 ? (
-          <p className="fine">Nothing played yet. Click a fret on any string, or above the nut for an open string.</p>
-        ) : count < 2 ? (
-          <p className="fine">That's one note ({pretty(spelledTones(info.chord)[0]?.note ?? '')}). A chord needs at least two different notes.</p>
-        ) : reading ? (
-          <>
-            <p className="fine">
-              <strong className="build-strong">{pretty(chordName(reading.chord))}</strong> is in the library.{' '}
-              {info.index < 0
-                ? `This shape is new: Save keeps it in Chords › Custom and adds it to ${pretty(chordName(reading.chord))}'s shapes.`
-                : info.mine
-                  ? "It's one of your own shapes, already in Chords."
-                  : `It's shape ${info.index + 1} in Chords.`}
-            </p>
-            {reading.slash && <p className="fine">The lowest note isn't the root, so it's written as a slash chord: the note after the slash is the bass.</p>}
-            {!naming && (
-              <button className="key small build-own" onClick={() => setNaming(true)}>
-                Not what you meant? Name it yourself
-              </button>
-            )}
-          </>
-        ) : (
-          <p className="fine">No chord in the library has exactly these notes. Give it a name and it becomes a chord type of your own.</p>
-        )}
-      </section>
+      {count >= 2 && reading && !naming && (
+        <section className="mod" aria-label="Name it yourself">
+          <button className="key small build-own" onClick={() => setNaming(true)}>
+            Name it yourself
+          </button>
+        </section>
+      )}
 
       {count >= 2 && (!reading || naming) && <NameForm key={key} info={info} onCreate={onCreate} onCancel={reading ? () => setNaming(false) : undefined} />}
 
-      <section className="mod" aria-label="Shape">
-        <div className="lbl">Shape</div>
-        <div className="lcd shape-read mono">
-          <div className="shape-row">
-            {info.voicing.frets.map((f, s) => (
-              <span key={s}>{f < 0 ? '×' : f}</span>
-            ))}
-          </div>
-          <div className="shape-row dim">
-            {voicingNotes(info.voicing.frets, tuning).map((n, s) => (
-              <span key={s}>{n == null ? '·' : pretty(spelledTones(info.chord).find((t) => t.pc === mod12(n))?.note ?? '')}</span>
-            ))}
-          </div>
-        </div>
-        {info.voicing.frets.some((f) => f > 0) && info.voicing.fingers.every((f) => f === 0) && <p className="fine note-bad">This one may need more than four fingers.</p>}
-      </section>
-
       <TuningPanel tuning={tuning} onTuning={onTuning} onNote={onNote}>
         <div className="build-keep">
-          <span className="lbl">When you retune</span>
+          <span className="lbl">Retuning keeps the</span>
           <div className="seg small" role="tablist" aria-label="When you retune">
             <button role="tab" aria-selected={keep === 'frets'} onClick={() => onKeep('frets')} title="Same fingers, new sound: what does this shape make in the new tuning?">
-              Keep the frets
+              Frets
             </button>
             <button role="tab" aria-selected={keep === 'notes'} onClick={() => onKeep('notes')} title="Same chord, new fingers: how do I play these notes in the new tuning?">
-              Keep the notes
+              Notes
             </button>
           </div>
-          <p className="fine">
-            {keep === 'frets'
-              ? 'Your fingers stay put and the chord changes: see what this shape makes in another tuning.'
-              : 'The chord stays the same and the frets move: see how to play these notes in another tuning.'}
-          </p>
         </div>
       </TuningPanel>
     </div>
@@ -421,11 +354,7 @@ function NameForm({ info, onCreate, onCancel }: { info: BuildInfo; onCreate: Sid
         <p className="fine note-bad">From this root, these notes are already {pretty(chordName(same.chord))}. Pick another root, or keep that name.</p>
       ) : problem ? (
         <p className="fine note-bad">{problem}</p>
-      ) : (
-        <p className="fine">
-          It works in every key: in Chords under All › Yours, in search, and in your own progressions (type {pretty(chordName(makeChord(7, 'maj')) + typed)}…). Save keeps this shape too.
-        </p>
-      )}
+      ) : null}
       <div className="note-actions">
         <button className="key lamp" onClick={create} disabled={!!problem || !!same}>
           Add to my chords

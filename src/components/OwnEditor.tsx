@@ -90,7 +90,7 @@ export function OwnEditor({ item, shelf, tuning, lefty, onDone }: { item: Saved;
               onDone()
             }
           }}
-          placeholder="Untitled progression (verse, chorus, song idea …)"
+          placeholder="Untitled"
           spellCheck={false}
         />
       </label>
@@ -151,7 +151,6 @@ export function OwnEditor({ item, shelf, tuning, lefty, onDone }: { item: Saved;
           name={reshapeItem.name}
           current={reshapeItem.frets ? { frets: reshapeItem.frets, tuning: reshapeItem.tuning ?? 'standard' } : null}
           heading="Change the shape"
-          action="use it"
           shelf={shelf}
           tuning={tuning}
           lefty={lefty}
@@ -231,19 +230,20 @@ function ShelfShapes({ items, kind, lefty, onAdd }: { items: Shelved[]; kind: 'f
   const [filter, setFilter] = useState('')
   const shown = useMemo(() => {
     const list = filter.trim() ? searchShelf(filter, items).map((h) => h.item) : items
-    return list.map((s) => ({ s, c: fromShelf(s) })).filter((x): x is { s: Shelved; c: Choice } => !!x.c)
+    // The tab already says where they're from, so no tag.
+    return list.map((s) => ({ s, c: fromShelf(s) })).filter((x): x is { s: Shelved; c: Choice } => !!x.c).map((x) => ({ ...x, c: { ...x.c, tag: undefined } }))
   }, [items, filter])
 
   if (!items.length)
     return (
       <p className="fine adder-empty">
-        {kind === 'favs' ? 'No favorites yet. In Chords, press S (or ♡ Favorite) on any shape to keep it here.' : 'No custom shapes yet. Build one in Build and press Save: it shows up here, in the tuning you built it in.'}
+        {kind === 'favs' ? 'No favorites yet.' : 'No custom shapes yet.'}
       </p>
     )
   return (
     <>
       {items.length > 8 && (
-        <input className="note-input adder-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Filter your ${kind === 'favs' ? 'favorites' : 'custom shapes'} (Am, sus, open G …)`} aria-label="Filter" spellCheck={false} />
+        <input className="note-input adder-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" aria-label="Filter" spellCheck={false} />
       )}
       <ShapeGrid choices={shown.map((x) => x.c)} lefty={lefty} onPick={onAdd} withName />
       {!shown.length && <p className="fine adder-empty">Nothing matches “{filter}”.</p>}
@@ -354,7 +354,7 @@ function AllChords({ shelf, tuning, lefty, onAdd }: { shelf: Shelved[] | undefin
         </label>
         <span className="fine">{chordLongName(chord)}</span>
       </div>
-      <ShapePicker key={chordId(chord)} chord={chord} name={chordName(chord)} current={null} heading="Pick the shape" action="add it" shelf={shelf} tuning={tuning} lefty={lefty} onPick={onAdd} embedded />
+      <ShapePicker key={chordId(chord)} chord={chord} name={chordName(chord)} current={null} heading="Pick the shape" shelf={shelf} tuning={tuning} lefty={lefty} onPick={onAdd} embedded />
     </div>
   )
 }
@@ -368,7 +368,6 @@ export function ShapePicker({
   name,
   current,
   heading,
-  action,
   shelf,
   tuning,
   lefty,
@@ -380,7 +379,6 @@ export function ShapePicker({
   name: string
   current: { frets: number[]; tuning: string } | null
   heading: string
-  action: string
   shelf: Shelved[] | undefined
   /** The tuning Chords and Build are in: offered next to standard. */
   tuning: Tuning
@@ -457,7 +455,6 @@ export function ShapePicker({
         <span className="lbl">{heading}</span>
         <span className="chord-find-name">{pretty(name)}</span>
         <label className="shape-tuning">
-          <span className="fine">shapes in</span>
           <select className="select" value={shapesIn.id} onChange={(e) => setShapesIn(tuningChoices.find((t) => t.id === e.target.value) ?? STANDARD)} aria-label="Tuning for the shapes">
             {tuningChoices.map((t) => (
               <option key={t.id} value={t.id}>
@@ -466,7 +463,6 @@ export function ShapePicker({
             ))}
           </select>
         </label>
-        <span className="fine">click one to {action} · ▶ hear</span>
         {onCancel && (
           <button className="key small" onClick={onCancel}>
             Cancel <kbd>esc</kbd>

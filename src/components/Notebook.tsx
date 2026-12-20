@@ -8,19 +8,13 @@ import { learned } from '../lib/session'
 import { showToast } from '../lib/toast'
 import { chordName } from '../lib/theory/chords'
 import { mod12, pretty } from '../lib/theory/notes'
-import { BEATS_PER_BAR, keyName, knows, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
+import { BEATS_PER_BAR, keyName, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
 import { STANDARD, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { voicingNotes } from '../lib/theory/voicings'
 import type { Data } from '../lib/useData'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
 import { OwnEditor } from './OwnEditor'
-
-const KIND_MARK: Record<Saved['kind'], { mark: string; what: string }> = {
-  chord: { mark: '◆', what: 'Chord' },
-  prog: { mark: '▤', what: 'Progression from the library' },
-  own: { mark: '✎', what: 'Your own progression' },
-}
 
 interface ListProps {
   items: Saved[] | undefined
@@ -42,32 +36,17 @@ export function NotebookList({ items, current, onPick }: ListProps) {
   })
   return (
     <>
-      <div className="mod-head">
-        <span className="lbl">Notebook</span>
-        <span className="lbl mono">{items?.length ?? ''}</span>
-      </div>
       <button className="key small note-new" onClick={() => void writeNew(onPick)}>
         + Write a progression <kbd>W</kbd>
       </button>
       <div className="list" ref={list}>
         {items && !items.length ? (
-          <div className="note-empty">
-            <p className="fine">Your songwriting notebook. Keep progressions here to come back to, and write your own.</p>
-            <p className="fine">
-              Press <kbd>S</kbd> (or Save) on any progression in Progressions to keep it here in the key you're looking at. Or write your own
-              progression from chord names.
-            </p>
-          </div>
+          <p className="fine note-empty">Empty.</p>
         ) : (
           <div className="list-group">
             {items?.map((s) => (
               <button key={s.id} className="row prog-row note-row" aria-current={s.id === current?.id} onClick={() => onPick(s.id!)}>
-                <span className="prog-row-name">
-                  <span className="note-mark" title={KIND_MARK[s.kind].what} aria-label={KIND_MARK[s.kind].what}>
-                    {KIND_MARK[s.kind].mark}
-                  </span>
-                  {pretty(savedTitle(s))}
-                </span>
+                <span className="prog-row-name">{pretty(savedTitle(s))}</span>
                 <span className="row-sub mono">{savedSub(s)}</span>
               </button>
             ))}
@@ -95,12 +74,7 @@ export function NotebookScreen({ item, ...rest }: ScreenProps) {
   if (!item)
     return (
       <section className="mod screen" aria-label="Notebook">
-        <div className="mod-head">
-          <span className="lbl">Notebook</span>
-        </div>
-        <div className="lcd stage note-blank">
-          <p className="empty">Nothing kept yet. Save a progression, or write your own (W).</p>
-        </div>
+        <div className="lcd stage note-blank" />
       </section>
     )
   return <SavedSequence key={item.id} item={item} {...rest} />
@@ -175,28 +149,27 @@ function SavedSequence({ item, data, lefty, tuning, onOpenProg, onPick, shelf }:
   // The editor takes room, so draw the diagrams a size smaller while it's open.
   const size = editing ? 'many' : barCount <= 2 ? 'n2' : rows <= 1 ? 'n4' : rows <= 2 ? 'n4' : rows <= 3 ? 'n12' : 'many'
   const barsOfSlots = seq ? Array.from({ length: barCount }, (_, b) => seq.slots.map((s, i) => ({ s, i })).filter((x) => x.s.bar === b)) : []
-  const where = prog ? `in ${pretty(keyName(item.key ?? 0, prog.minor))}` : shiftText(item.shift ?? 0)
+  const where = prog ? `in ${pretty(keyName(item.key ?? 0, prog.minor))}` : mod12(item.shift ?? 0) ? shiftText(item.shift ?? 0) : ''
 
   return (
     <section className="mod screen" aria-label="Saved progression">
-      <div className="mod-head">
-        <span className="lbl">Notebook · {own ? 'your progression' : 'progression'}</span>
-        {own && (
+      {own && (
+        <div className="mod-head end">
           <button className={`key small${editing ? ' on' : ''}`} aria-pressed={editing} onClick={() => setEditing(!editing)}>
             Edit chords <kbd>E</kbd>
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {own && editing && <OwnEditor item={item} shelf={shelf} tuning={tuning} lefty={lefty} onDone={() => setEditing(false)} />}
       <div className="lcd stage prog-stage note-stage">
         <div className="stage-title">
           <h1>
             {pretty(savedTitle(item))} <span className="mono prog-in">{where}</span>
           </h1>
-          {fing && <span className="lbl-lcd right">{fing.capo ? `capo ${fing.capo}` : 'no capo'}</span>}
+          {fing && fing.capo > 0 && <span className="lbl-lcd right">capo {fing.capo}</span>}
         </div>
         {!seq || !seq.slots.length ? (
-          <p className="empty">{own ? 'Type some chords above, like Am F C G.' : 'This progression is no longer in the library.'}</p>
+          <p className="empty">{own ? 'No chords yet.' : 'This progression is no longer in the library.'}</p>
         ) : !fing ? (
           <p className="empty">No playable shapes found for these chords.</p>
         ) : (
@@ -213,15 +186,14 @@ function SavedSequence({ item, data, lefty, tuning, onOpenProg, onPick, shelf }:
                       key={i}
                       className={`prog-card${i === slot ? ' now' : ''}${half ? ' half' : ''}`}
                       onClick={() => strum(sounding(fing.voicings[i].frets, fing.capo, t))}
-                      title={`Bar ${b + 1}. ${label ? numeralHint(label) + '. ' : ''}${half ? 'Shares the bar. ' : ''}Click to hear it.`}
+                      title={label ? numeralHint(label) : undefined}
                     >
-                      {label ? <span className="prog-num mono">{pretty(label)}</span> : <span className="prog-num mono">{b + 1}</span>}
+                      {label && <span className="prog-num mono">{pretty(label)}</span>}
                       <span className="prog-chord mono">{pretty(seq.names?.[i] ?? chordName(seq.heard[i]))}</span>
                       <ChordDiagram chord={c} voicing={fing.voicings[i]} tuning={t} lefty={lefty} compact />
                       {t.id !== 'standard' && <span className="prog-tuning">{tuningTag(t)}</span>}
                       {fing.capo > 0 && <span className="prog-shape">shape {pretty(chordName(c))}</span>}
-                      {data && !knows(known, c) && fing.shapes.findIndex((x) => chordName(x) === chordName(c)) === i && <span className="prog-new">new</span>}
-                    </button>
+                        </button>
                   )
                 })}
               </div>
@@ -242,7 +214,7 @@ function SavedSequence({ item, data, lefty, tuning, onOpenProg, onPick, shelf }:
             </div>
           ) : (
             <div className="note-transpose">
-              <span className="lbl">Move to another key</span>
+              <span className="lbl">Key</span>
               <span className="tempo">
                 <button className="key small" aria-label="Down a fret" onClick={() => move(-1)}>
                   ◀ <kbd>←</kbd>
@@ -288,7 +260,7 @@ function SavedSequence({ item, data, lefty, tuning, onOpenProg, onPick, shelf }:
         <span className="keys-gap" />
         {prog && (
           <>
-            <button className="key" onClick={() => void copyToEdit()} title="Make your own copy with the chords written out, to change as you like">
+            <button className="key" onClick={() => void copyToEdit()}>
               Copy to edit <kbd>C</kbd>
             </button>
             <button className="key" onClick={() => onOpenProg(prog.id, item.key ?? 0)}>
@@ -307,7 +279,7 @@ interface SideProps {
   onPick: (id: number | null) => void
 }
 
-/** Right panel: your notes for the entry, and where it sits in the list. */
+/** Right panel: your notes for the entry, and its place in the list. */
 export function NotebookSide({ item, items, onPick }: SideProps) {
   const i = items && item ? items.findIndex((s) => s.id === item.id) : -1
   const remove = async () => {
@@ -324,16 +296,6 @@ export function NotebookSide({ item, items, onPick }: SideProps) {
         },
       })
   }
-  const chords = useMemo(() => {
-    // Every chord across the notebook, for a quick look at your palette.
-    const out = new Set<string>()
-    for (const s of items ?? []) {
-      const seq = sequenceOf(s)
-      if (seq) (seq.names ?? seq.heard.map(chordName)).forEach((n) => out.add(n))
-    }
-    return [...out]
-  }, [items])
-
   return (
     <div className="side">
       {item && (
@@ -354,19 +316,6 @@ export function NotebookSide({ item, items, onPick }: SideProps) {
           </div>
         </section>
       )}
-      {chords.length > 0 && (
-        <section className="mod" aria-label="Chords in your notebook">
-          <div className="lbl">Chords in your notebook</div>
-          <p className="mono note-palette">{chords.map(pretty).join('  ')}</p>
-        </section>
-      )}
-      <section className="mod" aria-label="How the notebook works">
-        <div className="lbl">How it works</div>
-        <p className="fine">
-          <kbd>S</kbd> in Progressions keeps the progression in the key on screen (in Chords, <kbd>S</kbd> adds the shape to your favorites). Change the key or capo here and the notebook remembers it.
-        </p>
-        <p className="fine">Write your own with + Add chord (A): pick from your favorites, your custom shapes, or any chord (root, type, then shape). Each chord goes in exactly as you picked it, in the tuning it was built in; click a chord in the Bars row to change its shape. Or copy a library progression to change its chords. It's all kept in this browser, and in your backups.</p>
-      </section>
     </div>
   )
 }
@@ -392,7 +341,7 @@ function NoteField({ item }: { item: Saved }) {
       }}
       onBlur={() => save(text)}
       onKeyDown={(e) => e.key === 'Escape' && (e.target as HTMLElement).blur()}
-      placeholder="Lyrics, where it goes (verse, chorus, bridge), strumming, ideas …"
+      placeholder="Lyrics, ideas …"
       rows={8}
     />
   )

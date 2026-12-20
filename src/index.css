@@ -49,6 +49,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
   box-shadow: inset 0 1px 0 var(--mod-hi), 0 2px 0 var(--mod-lo), 0 8px 18px rgb(0 0 0 / 0.35);
 }
 .mod-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mod-head.end { justify-content: flex-end; }
 .lcd {
   background: var(--lcd);
   color: var(--lcd-ink);
@@ -172,9 +173,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .tone-note { font-size: 18px; }
 .tone-int { font-size: 12px; color: var(--muted); }
 .tone.root .tone-note { color: #ff8a65; }
-.shape-read { padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 20px; }
-.shape-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); text-align: center; }
-.shape-row.dim { font-size: 14px; color: var(--lcd-dim); }
 .meter { display: flex; align-items: center; gap: 5px; }
 .meter > span:not(.lbl) { width: 22px; height: 8px; border-radius: 3px; background: var(--well); }
 .meter > span.lit { background: var(--lcd-ink); }
@@ -434,7 +432,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .prog-num { font-size: 13px; color: var(--lcd-dim); }
 .prog-chord { font-size: 26px; line-height: 1.1; }
 .prog-shape { font-size: 12px; color: var(--lcd-dim); }
-.prog-new { font-size: 11px; color: #ffb59c; }
 .prog-keys { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
 .prog-keys .roots { flex: 1 1 380px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .capo { display: flex; flex-direction: column; gap: 4px; flex: 0 1 260px; }
@@ -479,9 +476,7 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .prog-row .prog-row-name { overflow: hidden; text-overflow: ellipsis; }
 .prog-row .row-sub { grid-column: 1; text-align: left; font-size: 12px; }
 .prog-row[aria-current='true'] .row-sub { padding-left: 16px; }
-.prog-versions { grid-column: 2; grid-row: 1 / 3; align-self: center; font: 11px var(--mono); color: var(--muted); background: var(--well); border-radius: 5px; padding: 1px 5px; }
 .prog-search input::placeholder { font: 12px var(--sans); }
-.prog-numerals { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen > .mod-head > .lbl:first-child { white-space: nowrap; flex: none; }
 .prog-stage { grid-template-rows: auto auto minmax(0, 1fr); }
 .prog-versions-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -504,7 +499,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .prog-cards.many .prog-chord, .prog-cards.n12 .prog-bar.split .prog-chord { font-size: 17px; }
 .prog-cards.many .prog-num { font-size: 11px; }
 .prog-card.half { border-style: dashed; }
-.prog-songs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .prog-related { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
 .run-bar.half { flex-basis: 22px; }
 
@@ -519,8 +513,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .save-key.on { color: #ffb59c; background: #3f332e; }
 .note-new { flex: none; justify-content: center; }
 .note-empty { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; }
-.note-mark { display: inline-block; width: 18px; color: var(--muted); font-size: 12px; }
-.note-row[aria-current='true'] .note-mark { color: var(--lamp); }
 .note-row[aria-current='true'] .prog-row-name::before { display: none; }
 .note-row .row-sub, .note-row[aria-current='true'] .row-sub { padding-left: 18px; }
 .note-blank { display: grid; place-items: center; }
@@ -546,7 +538,6 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .note-text::placeholder { color: var(--lcd-dim); }
 .note-text:focus { box-shadow: inset 0 2px 7px rgb(0 0 0 / 0.7), 0 0 0 2px var(--lamp); }
 .note-actions { display: flex; gap: 6px; align-items: center; }
-.note-palette { margin: 0; font-size: 14px; line-height: 1.7; word-spacing: 4px; }
 /* Six views: two rows of three tabs, each as wide as its label needs. */
 .seg.views { display: flex; flex-wrap: wrap; }
 .seg.views button { flex: 1 1 26%; padding: 7px 6px; white-space: nowrap; }
@@ -572,13 +563,11 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .build-note.off { opacity: 0.45; border-style: dashed; }
 .build-note:hover { background: #13241b; }
 .build-name { flex-direction: row; padding: 4px 10px; border-color: var(--lcd-faint); font-size: 16px; }
-.build-why { margin: 6px 0 0; }
 .build-fret { min-width: 0; padding: 0 8px; font-size: 14px; }
 .build-type { display: flex; flex-direction: column; gap: 6px; }
 .build-type .note-input { font-size: 18px; letter-spacing: 2px; }
 .build-type-row { display: flex; align-items: center; gap: 4px; }
 .build-type-row .row { flex: 1; min-width: 0; }
-.build-none { padding: 2px 2px 0; }
 .build-strong { color: var(--ink); font: 500 15px var(--mono); }
 .build-own { align-self: flex-start; }
 .build-roots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

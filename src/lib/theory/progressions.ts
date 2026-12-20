@@ -56,7 +56,6 @@ export interface Progression {
   numerals: string[]
   minor?: boolean
   feel: string
-  songs: string[]
   entry: ProgressionEntry
   /** Missing for the entry itself. */
   variation?: VariationDef & { auto?: boolean }
@@ -130,8 +129,8 @@ function build(): { all: Progression[]; twins: Map<string, Twin[]> } {
     if (!bySig.has(sig(p.numerals))) bySig.set(sig(p.numerals), p)
   }
   for (const e of LIBRARY) {
-    add({ id: e.id, name: e.name, numerals: bars(e.n), minor: e.minor, feel: e.about, songs: e.songs ?? [], entry: e })
-    for (const v of e.vars ?? []) add({ id: `${e.id}~${v.id}`, name: `${e.name} · ${v.name}`, numerals: bars(v.n), minor: v.minor, feel: v.about, songs: v.songs ?? [], entry: e, variation: v })
+    add({ id: e.id, name: e.name, numerals: bars(e.n), minor: e.minor, feel: e.about, entry: e })
+    for (const v of e.vars ?? []) add({ id: `${e.id}~${v.id}`, name: `${e.name} · ${v.name}`, numerals: bars(v.n), minor: v.minor, feel: v.about, entry: e, variation: v })
   }
   // Versions worked out from each entry: added when new, linked when another entry already is that version.
   const twins = new Map<string, Twin[]>()
@@ -146,7 +145,7 @@ function build(): { all: Progression[]; twins: Map<string, Twin[]> } {
         return
       }
       const v = { id, name, n: numerals.join(' '), minor, about, auto: true }
-      add({ id: `${e.id}~${id}`, name: `${e.name} · ${name}`, numerals, minor, feel: about, songs: [], entry: e, variation: v })
+      add({ id: `${e.id}~${id}`, name: `${e.name} · ${name}`, numerals, minor, feel: about, entry: e, variation: v })
     }
     if (!e.minor) auto('auto-minor', 'Minor version', minorOf(base), true, 'Worked out from the original: the same moves in the minor key on the same home note. ♭III, ♭VI and ♭VII are the minor key’s own chords; V stays major where it leads home.')
     else {
@@ -330,7 +329,7 @@ export const passesFor = (bars: number) => Math.max(1, Math.ceil(8 / bars))
 
 export interface Hit {
   prog: Progression
-  /** Why it matched, when that isn't obvious from the name: a song, or "in G". */
+  /** Why it matched, when that isn't obvious from the name: another name, or "in G". */
   why?: string
   /** For a search by chords: the key the typed chords are in. */
   key?: number
@@ -424,7 +423,7 @@ function parseNumeralList(q: string): string[] | null {
 }
 
 /**
- * Find progressions by name, other name, song, group, numerals ("I V vi IV")
+ * Find progressions by name, other name, group, numerals ("I V vi IV")
  * or chords ("C G Am F": the progression and its key).
  */
 export function searchProgressions(query: string): Hit[] {
@@ -464,11 +463,6 @@ export function searchProgressions(query: string): Hit[] {
     const names = [p.name, ...(p.variation ? [] : (e.aka ?? []))]
     if (names.some(has)) {
       out.push({ prog: p, why: p.variation ? undefined : e.aka?.find(has) })
-      continue
-    }
-    const song = p.songs.find(has)
-    if (song) {
-      out.push({ prog: p, why: song })
       continue
     }
     if (!p.variation && has(groupLabel(e.group))) out.push({ prog: p })

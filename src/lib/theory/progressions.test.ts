@@ -97,7 +97,6 @@ describe('the library', () => {
     for (const e of LIBRARY) {
       expect(e.about.length, e.id).toBeGreaterThan(20)
       for (const id of e.see ?? []) expect(progressionById(id), `${e.id} → ${id}`).toBeDefined()
-      for (const s of e.songs ?? []) expect(s, e.id).toMatch(/\(.+\)/)
     }
   })
   it('has no two progressions with the same chords', () => {
@@ -135,10 +134,10 @@ describe('the library', () => {
     expect(progressionById('blues~auto-minor')).toBeUndefined()
     expect(variationsOf('pop').length).toBeGreaterThanOrEqual(5)
   })
-  it('finds progressions by name, song, numerals and chords', () => {
-    expect(searchProgressions('let it be')[0].prog.id).toBe('pop')
+  it('finds progressions by name, numerals and chords', () => {
+    expect(searchProgressions('pop four')[0].prog.id).toBe('pop')
+    expect(searchProgressions('let it be')).toEqual([])
     expect(searchProgressions('doo-wop')[0].prog.id).toBe('fifties')
-    expect(searchProgressions('Hallelujah').map((h) => h.prog.id)).toContain('rising~back')
     expect(searchProgressions('ii V I')[0].prog.id).toBe('ii-v-i')
     expect(searchProgressions('I V vi IV')[0].prog.id).toBe('pop')
     // Chords: which progression, in which key.
