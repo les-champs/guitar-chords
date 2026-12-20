@@ -81,6 +81,15 @@ describe('notebook', () => {
     await importAll({ ...backup, saved: undefined })
     expect(await db.saved.count()).toBe(1)
   })
+
+  it('restores backups made while the app still had practice history, and refuses other files', async () => {
+    const backup = await exportAll()
+    expect(backup).not.toHaveProperty('progress')
+    const old = { app: 'fret', version: 1, exportedAt: 0, progress: [{ key: '4:m@022000', due: '2026-12-21T04:00:00.000Z' }], attempts: [{ at: 0, day: '2026-12-20', kind: 'new' }], sessions: [], saved: [{ id: 7, kind: 'own', chords: 'Am F', note: 'verse', order: 0, createdAt: 0 }] }
+    await importAll(old)
+    expect((await db.saved.toArray()).map((s) => s.note)).toEqual(['verse'])
+    await expect(importAll({ app: 'other', saved: [] })).rejects.toThrow('not a Fret backup')
+  })
 })
 
 describe('the shapes you pick for your own progression', () => {

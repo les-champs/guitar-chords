@@ -8,7 +8,6 @@ import {
   numeralsText,
   parseNumeral,
   PROGRESSIONS,
-  playableWith,
   progressionById,
   relatedTo,
   searchProgressions,
@@ -75,17 +74,10 @@ describe('progressions', () => {
     const best = fingerings(progressionById('pop')!, 10)[0]
     expect(best.capo).toBe(3)
     expect(best.shapes.map(chordName)).toEqual(['G', 'D', 'Em', 'C'])
-    // Knowing A, D and E doesn't make an F#m barre worth it: still capo 3.
-    expect(fingerings(progressionById('pop')!, 10, new Set(['Em', 'Am', 'E', 'A', 'D']))[0].capo).toBe(3)
     // Open chords already: no capo.
-    expect(fingerings(progressionById('two')!, 9, new Set(['Em', 'Am', 'E', 'A', 'D']))[0].capo).toBe(0)
+    expect(fingerings(progressionById('two')!, 9)[0].capo).toBe(0)
     // In G, no capo is best.
     expect(fingerings(progressionById('pop')!, 7)[0].capo).toBe(0)
-  })
-  it('finds a progression you can already play', () => {
-    expect(playableWith(new Set(['Em', 'Am']))).toBeNull()
-    expect(playableWith(new Set(['Em', 'Am', 'E', 'A', 'D']))).toEqual({ prog: 'two', key: 9 })
-    expect(playableWith(new Set(['Am', 'Dm', 'E']))).toEqual({ prog: 'minor-three', key: 9 })
   })
 })
 

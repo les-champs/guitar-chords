@@ -1,5 +1,5 @@
 import { LIBRARY, PROGRESSION_GROUPS, type ProgressionEntry, type VariationDef } from '../../data/progressions'
-import { chordId, chordName, findQuality, makeChord, parseChord, quality, withBass, withoutBass, type Chord } from './chords'
+import { chordId, chordName, findQuality, makeChord, parseChord, quality, withBass, type Chord } from './chords'
 import { voicingsFor } from './library'
 import { MAJOR_ROOT_NAMES, MINOR_ROOT_NAMES, mod12, spell } from './notes'
 import { STANDARD, type Tuning } from './tunings'
@@ -236,9 +236,6 @@ export function uniqueChords(chords: Chord[]): Chord[] {
   })
 }
 
-/** Whether you know a chord: a slash chord counts as its plain chord (C/G as C). */
-export const knows = (known: Set<string>, c: Chord) => known.has(chordName(withoutBass(c)))
-
 export interface Fingering {
   /** 0 = no capo. */
   capo: number
@@ -265,18 +262,18 @@ export function easyShape(c: Chord): Voicing | undefined {
  * a finger across just two or three strings (Dm7's xx0211) only a little.
  */
 const barreCost = (v: Voicing) => (!v.barre ? 0 : v.barre.to - v.barre.from >= 3 ? 3 : 1)
-const effortOf = (v: Voicing | undefined, known?: Set<string>, c?: Chord) => (v ? v.difficulty + barreCost(v) : 99) - (known && c && knows(known, c) ? 1.5 : 0)
+const effortOf = (v: Voicing | undefined) => (v ? v.difficulty + barreCost(v) : 99)
 
 /**
  * Ways to play a progression in a key: with no capo, and with a capo that lets
- * you use easier shapes. Best first. Chords you already know count as easier.
+ * you use easier shapes. Best first.
  */
-export function fingerings(prog: { numerals: string[]; minor?: boolean }, key: number, known?: Set<string>, maxCapo = 7): Fingering[] {
-  return fingeringsWith((capo) => chordsIn(prog, key - capo), known, maxCapo)
+export function fingerings(prog: { numerals: string[]; minor?: boolean }, key: number, maxCapo = 7): Fingering[] {
+  return fingeringsWith((capo) => chordsIn(prog, key - capo), maxCapo)
 }
 
 /** The same, for any chords: `shapesAt(capo)` gives the shapes to hold with that capo on. */
-export function fingeringsWith(shapesAt: (capo: number) => Chord[], known?: Set<string>, maxCapo = 7): Fingering[] {
+export function fingeringsWith(shapesAt: (capo: number) => Chord[], maxCapo = 7): Fingering[] {
   const out: Fingering[] = []
   for (let capo = 0; capo <= maxCapo; capo++) {
     const shapes = shapesAt(capo)
@@ -285,7 +282,7 @@ export function fingeringsWith(shapesAt: (capo: number) => Chord[], known?: Set<
     const voicings = shapes.map((c) => easy.get(chordName(c))!)
     if (voicings.some((v) => !v)) continue
     // Each distinct chord counts once; each capo fret costs something, so it's only used when it saves real work.
-    const effort = uniq.reduce((n, c) => n + effortOf(easy.get(chordName(c)), known, c), 0) / uniq.length + capo * 0.6
+    const effort = uniq.reduce((n, c) => n + effortOf(easy.get(chordName(c))), 0) / uniq.length + capo * 0.6
     out.push({ capo, shapes, voicings, effort })
   }
   return out.sort((a, b) => a.effort - b.effort)
@@ -294,24 +291,6 @@ export function fingeringsWith(shapesAt: (capo: number) => Chord[], known?: Set<
 /** The keys most songs on guitar are played in, easiest first. */
 export const COMMON_KEYS = [7, 0, 2, 9, 4] // G C D A E
 export const COMMON_MINOR_KEYS = [9, 4, 2, 7, 11] // Am Em Dm Gm Bm
-
-/** The progressions the daily session draws runs from, simplest first. */
-const PRACTICE_ORDER = ['two', 'three', 'pop', 'pop-minor', 'fifties', 'minor-three', 'la-bamba', 'brown-eyed', 'rock-flat7', 'minor-pop', 'andalusian', 'gloria', 'puff', 'canon', 'blues', 'ii-v-i', 'turnaround']
-
-/**
- * The first progression you can play with chords you already know, no capo,
- * in a common key. Used to add a progression run to the daily session.
- */
-export function playableWith(known: Set<string>): { prog: string; key: number } | null {
-  for (const id of PRACTICE_ORDER) {
-    const p = byId.get(id)
-    if (!p) continue
-    for (const key of p.minor ? COMMON_MINOR_KEYS : COMMON_KEYS) {
-      if (uniqueChords(chordsIn(p, key)).every((c) => knows(known, c))) return { prog: p.id, key }
-    }
-  }
-  return null
-}
 
 /** What a numeral means, for a tooltip: "ii7: a minor seventh chord on the second step of the key". */
 export function numeralHint(text: string): string {

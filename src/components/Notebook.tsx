@@ -4,14 +4,12 @@ import { startMetronome, type Metronome } from '../lib/audio/metronome'
 import { strum } from '../lib/audio/synth'
 import { scrollToCurrent } from '../lib/display'
 import { addSaved, itemsOf, moveSaved, ownItems, ownPatch, removeSaved, restoreSaved, savedSub, savedTitle, sequenceOf, shiftText, updateSaved, writeNew } from '../lib/notebook'
-import { learned } from '../lib/session'
 import { showToast } from '../lib/toast'
 import { chordName } from '../lib/theory/chords'
 import { mod12, pretty } from '../lib/theory/notes'
 import { BEATS_PER_BAR, keyName, numeralHint, progressionById, uniqueChords } from '../lib/theory/progressions'
 import { STANDARD, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { voicingNotes } from '../lib/theory/voicings'
-import type { Data } from '../lib/useData'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
 import { OwnEditor } from './OwnEditor'
@@ -59,7 +57,6 @@ export function NotebookList({ items, current, onPick }: ListProps) {
 
 interface ScreenProps {
   item: Saved | undefined
-  data: Data | undefined
   lefty: boolean
   onOpenProg: (prog: string, key: number) => void
   onPick: (id: number) => void
@@ -85,9 +82,8 @@ const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
 /** Notes a shape sounds with a capo on. */
 const sounding = (frets: number[], capo: number, tuning: Tuning = STANDARD) => voicingNotes(frets, tuning).map((n) => (n == null ? null : n + capo))
 
-function SavedSequence({ item, data, lefty, tuning, onOpenProg, onPick, shelf }: ScreenProps & { item: Saved }) {
-  const known = useMemo(() => new Set(data ? learned(data.progress).map((i) => i.name) : []), [data])
-  const seq = useMemo(() => sequenceOf(item, known), [item, known])
+function SavedSequence({ item, lefty, tuning, onOpenProg, onPick, shelf }: ScreenProps & { item: Saved }) {
+  const seq = useMemo(() => sequenceOf(item), [item])
   const prog = item.kind === 'prog' ? progressionById(item.prog ?? '') : undefined
   const own = item.kind === 'own'
   const [editing, setEditing] = useState(own && !ownItems(item).length)

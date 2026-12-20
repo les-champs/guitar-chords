@@ -191,13 +191,13 @@ export function moveShape(frets: number[], shift: number): number[] | null {
 /** The highest capo used to keep your exact open-string shapes in another key. */
 const MAX_OWN_CAPO = 9
 
-export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
+export function sequenceOf(s: Saved): Sequence | null {
   if (s.kind === 'prog') {
     const p = progressionById(s.prog ?? '')
     if (!p) return null
     const key = s.key ?? 0
     const slots = slotsOf(p)
-    return { bars: p.numerals.length, slots, labels: slots.map((x) => x.numeral), heard: chordsIn(p, key), options: fingerings(p, key, known) }
+    return { bars: p.numerals.length, slots, labels: slots.map((x) => x.numeral), heard: chordsIn(p, key), options: fingerings(p, key) }
   }
   if (s.kind === 'own') {
     // Chords of a type you've since deleted can't be played: they're left out.
@@ -213,7 +213,7 @@ export function sequenceOf(s: Saved, known?: Set<string>): Sequence | null {
     const flat = barsOf.flat()
     const base = flat.map((x) => x.chord)
     const shift = s.shift ?? 0
-    let options = fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)), known)
+    let options = fingeringsWith((capo) => base.map((c) => shiftChord(c, shift - capo)))
     // The shapes you picked come first, each in the tuning you built it in. In another key they
     // slide along the neck; when one can't slide (it has open strings), you keep your exact
     // shapes and put a capo on instead.

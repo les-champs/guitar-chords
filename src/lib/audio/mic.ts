@@ -1,11 +1,5 @@
-import { STANDARD } from '../theory/tunings'
-import { voicingNotes } from '../theory/voicings'
-import { PATH_ITEMS } from '../path'
-import { chromaFromSpectrum, identify, type Candidate, type Heard } from './chroma'
-
 /**
- * The microphone. One shared connection for the tuner, Play it and the changes
- * drill. The browser asks your permission the first time. Nothing is recorded or
+ * The microphone, for the tuner. The browser asks your permission the first time. Nothing is recorded or
  * sent anywhere: the sound is analysed live and thrown away.
  */
 export const FFT_SIZE = 16384
@@ -122,18 +116,6 @@ export function releaseSharedMic() {
     shared = null
     void s.then((m) => m.close()).catch(() => {})
   }
-}
-
-/** Every chord on the path, in standard tuning: what the mic compares against. */
-export const PATH_CANDIDATES: Candidate[] = PATH_ITEMS.map((i) => ({
-  id: i.key,
-  notes: voicingNotes(i.voicing.frets, STANDARD).filter((n): n is number => n != null),
-}))
-
-/** What chord this frame sounds like, among the candidates; null when it's quiet. */
-export function hear(mic: Mic, frame: MicFrame, candidates = PATH_CANDIDATES): Heard | null {
-  if (!mic.sounding(frame)) return null
-  return identify(chromaFromSpectrum(frame.spectrum, frame.sampleRate, mic.noise), candidates)
 }
 
 /** Explain a failure to open the mic in plain words. */

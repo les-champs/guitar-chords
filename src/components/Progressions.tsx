@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LIBRARY, PROGRESSION_GROUPS } from '../data/progressions'
-import { recordRun } from '../lib/db'
 import { startMetronome, type Metronome } from '../lib/audio/metronome'
 import { strum } from '../lib/audio/synth'
-import { learned } from '../lib/session'
-import { nextTempo, runKey } from '../lib/stats'
 import { chordName } from '../lib/theory/chords'
 import { pretty } from '../lib/theory/notes'
 import {
@@ -24,11 +21,9 @@ import {
 } from '../lib/theory/progressions'
 import { STANDARD } from '../lib/theory/tunings'
 import { voicingNotes } from '../lib/theory/voicings'
-import type { Data } from '../lib/useData'
 import { scrollToCurrent } from '../lib/display'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
-import { RunStep } from './session/RunStep'
 import { SaveKey } from './SaveKey'
 
 /** The first few bars, for a list row. */
@@ -118,9 +113,7 @@ interface ScreenProps {
   keyPc: number
   /** Chosen capo, or null to use the easiest. */
   capo: number | null
-  data: Data | undefined
   lefty: boolean
-  micOn: boolean
   onKey: (pc: number) => void
   onCapo: (capo: number | null) => void
   /** Switch to another progression or version (keeping the key when it's the same kind). */
@@ -135,19 +128,16 @@ const ALL_KEYS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5] // round the circle of f
 /** Notes a shape sounds with a capo on. */
 const sounding = (frets: number[], capo: number) => voicingNotes(frets, STANDARD).map((n) => (n == null ? null : n + capo))
 
-/** Middle panel: the progression in a key, its versions, play-along, and the run test. */
-export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey, onCapo, onPick, saved, onSave }: ScreenProps) {
-  const known = useMemo(() => new Set(data ? learned(data.progress).map((i) => i.name) : []), [data])
-  const options = useMemo(() => fingerings(prog, keyPc, known), [prog, keyPc, known])
+/** Middle panel: the progression in a key, its versions, and play-along. */
+export function ProgressionScreen({ prog, keyPc, capo, lefty, onKey, onCapo, onPick, saved, onSave }: ScreenProps) {
+  const options = useMemo(() => fingerings(prog, keyPc), [prog, keyPc])
   const fing = (capo != null ? options.find((o) => o.capo === capo) : undefined) ?? options[0]
   const slots = useMemo(() => slotsOf(prog), [prog])
   const totalBeats = prog.numerals.length * BEATS_PER_BAR
   const heard = chordsIn(prog, keyPc)
-  const best = data?.runBest.get(runKey(prog.id, keyPc))
-  const [bpm, setBpm] = useState(() => nextTempo(best))
+  const [bpm, setBpm] = useState(60)
   const [playing, setPlaying] = useState(false)
   const [slot, setSlot] = useState(-1)
-  const [running, setRunning] = useState(false)
   const metro = useRef<Metronome | null>(null)
   const versions = useMemo(() => [progressionById(prog.entry.id)!, ...variationsOf(prog.entry.id)], [prog.entry.id])
   const twins = twinsOf(prog.entry.id)
@@ -168,12 +158,9 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
     }
   }, [playing, fing]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => metro.current?.setTempo(bpm), [bpm])
-  // A new progression or key stops the play-along and the run.
+  // A new progression or key stops the play-along.
   useEffect(() => {
-    queueMicrotask(() => {
-      setPlaying(false)
-      setRunning(false)
-    })
+    queueMicrotask(() => setPlaying(false))
   }, [prog.id, keyPc])
 
   const stepVersion = (dir: 1 | -1) => {
@@ -182,12 +169,8 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
   }
 
   useKeys((k) => {
-    if (running) return false
     if (k === ' ') setPlaying((p) => !p)
-    else if (k === 'r') {
-      setPlaying(false)
-      setRunning(true)
-    } else if (k === 'ArrowUp' || k === '+') setBpm((b) => Math.min(200, b + 4))
+    else if (k === 'ArrowUp' || k === '+') setBpm((b) => Math.min(200, b + 4))
     else if (k === 'ArrowDown' || k === '-') setBpm((b) => Math.max(30, b - 4))
     else if (k === 'ArrowRight') onKey(ALL_KEYS[(ALL_KEYS.indexOf(keyPc) + 1) % 12])
     else if (k === 'ArrowLeft') onKey(ALL_KEYS[(ALL_KEYS.indexOf(keyPc) + 11) % 12])
@@ -204,19 +187,6 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
     return (
       <section className="mod screen" aria-label="Progression">
         <p className="fine">No playable shapes found for this progression.</p>
-      </section>
-    )
-
-  if (running)
-    return (
-      <section className="mod screen" aria-label="Progression run">
-        <div className="mod-head">
-          <span className="lbl">Progression run</span>
-          <button className="key small" onClick={() => setRunning(false)}>
-            ‹ Back
-          </button>
-        </div>
-        <RunStep prog={prog.id} keyPc={keyPc} capo={fing.capo} bpm={bpm} best={best} lefty={lefty} micOn={micOn} onDone={(r) => void recordRun(r)} />
       </section>
     )
 
@@ -311,26 +281,15 @@ export function ProgressionScreen({ prog, keyPc, capo, data, lefty, micOn, onKey
           </button>
         </span>
         <span className="keys-gap" />
-        <button
-          className="key"
-          onClick={() => {
-            setPlaying(false)
-            setRunning(true)
-          }}
-        >
-          Progression run <kbd>R</kbd>
-        </button>
         <SaveKey saved={saved} onSave={onSave} />
       </div>
     </section>
   )
 }
 
-/** Right panel: what the progression is, related ones, and your best tempos. */
-export function ProgressionSide({ prog, data, onPick }: { prog: Progression; data: Data | undefined; onPick: (id: string) => void }) {
+/** Right panel: what the progression is, and related ones. */
+export function ProgressionSide({ prog, onPick }: { prog: Progression; onPick: (id: string) => void }) {
   const entry = prog.entry
-  const versions = [entry.id, ...variationsOf(entry.id).map((v) => v.id)]
-  const bests = ALL_KEYS.flatMap((k) => versions.map((id) => ({ k, id, bpm: data?.runBest.get(runKey(id, k)) }))).filter((b) => b.bpm)
   const related = relatedTo(prog)
   return (
     <div className="side">
@@ -349,22 +308,6 @@ export function ProgressionSide({ prog, data, onPick }: { prog: Progression; dat
               </button>
             ))}
           </div>
-        </section>
-      )}
-      {bests.length > 0 && (
-        <section className="mod" aria-label="Your best tempos">
-          <div className="lbl">Best tempos</div>
-          <ul className="bests">
-            {bests.map((b) => (
-              <li key={b.id + b.k}>
-                <span className="mono">
-                  {pretty(keyName(b.k, progressionById(b.id)?.minor))}
-                  {b.id !== entry.id && <span className="fine"> {progressionById(b.id)?.variation?.name}</span>}
-                </span>
-                <span className="mono">{b.bpm} bpm</span>
-              </li>
-            ))}
-          </ul>
         </section>
       )}
     </div>

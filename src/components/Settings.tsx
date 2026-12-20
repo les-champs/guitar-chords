@@ -1,20 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadBackup, formatAgo, isPersisted, lastBackup, requestPersist, restoreBackup } from '../lib/backup'
 import { showToast } from '../lib/toast'
-import { replanToday } from '../lib/useData'
 
 interface Props {
-  daily: boolean
   lefty: boolean
-  mic: boolean
-  onDaily: (on: boolean) => void
   onLefty: (on: boolean) => void
-  onMic: (on: boolean) => void
   onClose: () => void
 }
 
-/** Settings: daily session on/off, left-handed diagrams, and backups. */
-export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }: Props) {
+/** Settings: left-handed diagrams and backups. */
+export function Settings({ lefty, onLefty, onClose }: Props) {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [backedUp, setBackedUp] = useState(lastBackup())
   const file = useRef<HTMLInputElement>(null)
@@ -32,18 +27,6 @@ export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }
           </button>
         </div>
 
-        <label className="switch">
-          <input type="checkbox" checked={daily} onChange={(e) => onDaily(e.target.checked)} />
-          <span>
-            <b>Daily session</b>
-          </span>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={mic} onChange={(e) => onMic(e.target.checked)} />
-          <span>
-            <b>Use the mic</b>
-          </span>
-        </label>
         <label className="switch">
           <input type="checkbox" checked={lefty} onChange={(e) => onLefty(e.target.checked)} />
           <span>
@@ -95,22 +78,6 @@ export function Settings({ daily, lefty, mic, onDaily, onLefty, onMic, onClose }
               Keep my data safe
             </button>
           )}
-        </div>
-
-        <div className="setting-block">
-          <b>Today's plan</b>
-          <div className="keys">
-            <button
-              className="key small"
-              onClick={async () => {
-                await replanToday()
-                showToast("Today's session was planned again.")
-                onClose()
-              }}
-            >
-              Plan today's session again
-            </button>
-          </div>
         </div>
       </div>
     </div>

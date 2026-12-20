@@ -28,9 +28,9 @@ export function lastBackup(): number | null {
   return readLocal<number | null>(LAST_BACKUP, null)
 }
 
-/** Remind about backups only once there's a week of practice worth losing. */
-export function backupReminder(firstPractice: number | undefined, now = Date.now()): boolean {
-  return firstPractice != null && now - firstPractice > BACKUP_REMINDER_DAYS * 86_400_000 && backupOverdue(true, now)
+/** Remind about backups only once something you made has been kept for a week. */
+export function backupReminder(firstMade: number | undefined, now = Date.now()): boolean {
+  return firstMade != null && now - firstMade > BACKUP_REMINDER_DAYS * 86_400_000 && backupOverdue(true, now)
 }
 
 export function backupOverdue(hasData: boolean, now = Date.now()): boolean {

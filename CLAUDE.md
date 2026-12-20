@@ -1,12 +1,13 @@
 # Fret · guitar chords
 
-One-page guitar chord and progression trainer. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
+One-page guitar chord and progression site. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
 
 ## Who it's for
 
 - The owner is a guitar beginner and a coding beginner. Claude builds everything; explain results in plain words (what they can do now, where to click), not code talk.
 - The owner uses **Safari** on a laptop, keyboard first, right-handed.
 - The main purpose of the site is the **progression library** and the **notebook** for songwriting.
+- The learning features (Today daily session, learning path, spaced review, quizzes, progression runs, Stats) were removed on purpose on 2026-12-20. Don't add them back.
 
 ## Fixing bugs: the rules (most important section)
 
@@ -39,23 +40,22 @@ Run test, build and lint before every commit. All three must pass.
 
 ## Stack
 
-Vite + React 19 + TypeScript, Dexie (IndexedDB), ts-fsrs (spaced review), vitest + fake-indexeddb, oxlint. `vite.config.ts` uses `base: './'` so the build works under `/guitar-chords/`.
+Vite + React 19 + TypeScript, Dexie (IndexedDB), vitest + fake-indexeddb, oxlint. `vite.config.ts` uses `base: './'` so the build works under `/guitar-chords/`.
 
 ## Code map
 
 - `src/lib/theory/`: notes, chords, tunings, shape generator (`voicings.ts`), chord naming (`identify.ts`), progressions + capo finder (`progressions.ts`), retuning.
-- `src/data/voicings.ts`: ~120 hand-checked shapes (slash chords too). `src/data/progressions.ts`: the progression library (how to write an entry is at the top). `src/data/path.ts`: 46-chord learning path.
-- `src/lib/audio/`: Karplus-Strong synth (`pluck.ts`), mic, chroma matching (`chroma.ts`), YIN tuner (`pitch.ts`), metronome.
-- `src/lib/db.ts`: Dexie db `fret`. `notebook.ts` (table `saved`), `shelf.ts` (table `shelf`: favorites/custom), `userChords.ts` (table `chordTypes`), `session.ts` (daily plan), `backup.ts`.
-- `src/components/`: one file per panel; `session/` holds the daily-session steps.
+- `src/data/voicings.ts`: ~120 hand-checked shapes (slash chords too). `src/data/progressions.ts`: the progression library (how to write an entry is at the top).
+- `src/lib/audio/`: Karplus-Strong synth (`pluck.ts`), mic (tuner only), YIN tuner (`pitch.ts`), metronome.
+- `src/lib/db.ts`: Dexie db `fret`. `notebook.ts` (table `saved`), `shelf.ts` (table `shelf`: favorites/custom), `userChords.ts` (table `chordTypes`), `backup.ts`. Dexie version 1 still declares the old learning tables (`progress`, `attempts`, `sessions`) so existing databases open; nothing uses them and backups leave them out.
+- `src/components/`: one file per panel.
 
 ## Things that are easy to break
 
 - **Saved data**: never change an existing Dexie version; add a new version with an upgrade. Every table must be included in backups, and restoring an older backup must leave newer tables alone.
 - **Exact shapes**: own progressions keep `Saved.items` (one `OwnChord` per chord: chord id, display name, exact `frets`, `tuning`, `shared` bar flag). Never go back to storing chords as typed text: custom chord names can contain commas, and the tuning would be lost. `ownItems()` reads older entries (`chords` text + `shapes`); always save through `ownPatch()` (it also resets `capo`, so a picked shape is never hidden behind an old capo choice). Playback and diagrams use each chord's own tuning (`Fingering.tunings`). Adding happens only through `src/components/OwnEditor.tsx` (+ Add chord: Favorites / Custom / All chords → shape picker).
 - **Shape generator scoring** is hand-tuned so chart shapes rank first. Change weights carefully and rerun tests.
-- **Mic thresholds** in `chroma.ts` are tuned on the synth only, not a real guitar.
-- **Safari layout**: big diagrams (`.stage-diagram`, `.pair-diagram`) are absolutely positioned inside their box because Safari sized the SVG wrong. Keep that pattern for any large SVG.
+- **Safari layout**: big diagrams (`.stage-diagram`) are absolutely positioned inside their box because Safari sized the SVG wrong. Keep that pattern for any large SVG.
 - **Resume**: the current view and selection live in localStorage (`place`). New views must resume too.
 
 ## Look and feel

@@ -5,14 +5,10 @@ import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
 import { NotebookList, NotebookScreen, NotebookSide } from './components/Notebook'
-import { ProgressSide } from './components/ProgressSide'
 import { ProgressionList, ProgressionScreen, ProgressionSide } from './components/Progressions'
-import { Queue } from './components/Queue'
-import { PracticeView, SessionView } from './components/session/SessionView'
 import { Settings as SettingsDialog } from './components/Settings'
 import { Shortcuts } from './components/Shortcuts'
 import { Side } from './components/Side'
-import { StatsView } from './components/StatsView'
 import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
 import { backupReminder, downloadBackup } from './lib/backup'
@@ -21,9 +17,7 @@ import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } 
 import type { Shelved } from './lib/db'
 import { showToast } from './lib/toast'
 import { listOrder, type LibraryMode } from './lib/display'
-import { stepLabel } from './lib/session'
 import { COMMON_KEYS, COMMON_MINOR_KEYS, keyName, numeralsText, progressionById, PROGRESSIONS } from './lib/theory/progressions'
-import { useData, useTodaySession } from './lib/useData'
 import { pick, strum } from './lib/audio/synth'
 import { chordFromId, chordId, chordLongName, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
 import { allChords, usefulChords, voicingsFor } from './lib/theory/library'
@@ -34,7 +28,7 @@ import { addChordType, removeChordType, restoreChordType, useUserChords } from '
 import { fretWindow } from './lib/display'
 
 /** Where you were: reopening the page puts you straight back here. */
-type View = 'today' | 'library' | 'build' | 'songs' | 'notebook' | 'stats'
+type View = 'library' | 'build' | 'songs' | 'notebook'
 
 interface Place {
   view: View
@@ -59,23 +53,17 @@ interface Settings {
   /** Show 1 3 5 under the strings instead of note names. */
   intervals: boolean
   tuning: string
-  /** The daily session; off means free practice. */
-  daily: boolean
-  /** Use the mic to check what you play (Play it, mic-counted changes). */
-  mic: boolean
   /** Builder: retuning keeps the shape's frets (new chord) or its notes (new frets). */
   buildKeep: 'frets' | 'notes'
 }
 
-const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null, build: EMPTY_SHAPE, buildAt: 1 }
-const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false, buildKeep: 'frets' }
+const START: Place = { view: 'songs', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null, build: EMPTY_SHAPE, buildAt: 1 }
+const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', buildKeep: 'frets' }
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'today', label: 'Today' },
   { id: 'library', label: 'Chords' },
   { id: 'build', label: 'Build' },
   { id: 'songs', label: 'Progressions' },
   { id: 'notebook', label: 'Notebook' },
-  { id: 'stats', label: 'Stats' },
 ]
 
 const typing = (e: KeyboardEvent) => {
@@ -86,18 +74,18 @@ const typing = (e: KeyboardEvent) => {
 export default function App() {
   const [storedPlace, setPlace] = useStoredState<Place>('place', START)
   const place = { ...START, ...storedPlace }
+  // Today and Stats were removed: a saved place on one of them opens Progressions.
+  if (!VIEWS.some((v) => v.id === place.view)) place.view = START.view
   const [storedSettings, setSettings] = useStoredState<Settings>('settings', DEFAULTS)
   const settings = { ...DEFAULTS, ...storedSettings }
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [tuner, setTuner] = useState(false)
-  const data = useData()
   const notebook = useNotebook()
   const savedItem = notebook?.find((s) => s.id === place.saved) ?? notebook?.[0]
   const shelf = useShelf()
   const { types: chordTypes, version: userVersion } = useUserChords(notebook, shelf)
-  const session = useTodaySession(settings.daily, data, settings.mic)
   const view = place.view
   const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
   const progKey = place.progKey ?? (prog.minor ? COMMON_MINOR_KEYS[0] : COMMON_KEYS[0])
@@ -236,7 +224,7 @@ export default function App() {
       if (k === '/') setPalette(true)
       else if (k === '?') setHelp((h) => !h)
       else if (k === 'Escape' && help) setHelp(false)
-      else if (k === 't' && view !== 'today') setTuner(true)
+      else if (k === 't') setTuner(true)
       else if (view !== 'library') return
       else if (k === 's' || k === 'f') void toggleFav()
       else if (k === 'b') toBuilder()
@@ -258,7 +246,7 @@ export default function App() {
 
   const go = (v: View) => update({ view: v })
   const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'today' ? 'session practice' : v.id === 'stats' ? 'progress history' : v.id === 'songs' ? 'progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
+    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'songs' ? 'progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
     { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
     { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
     { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
@@ -269,49 +257,37 @@ export default function App() {
     { id: 'intervals', title: settings.intervals ? 'Show note names under the strings' : 'Show intervals (1 3 5) under the strings', keys: 'I', words: 'theory degrees', run: () => set({ intervals: !settings.intervals }) },
     { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
     ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
-    { id: 'daily', title: settings.daily ? 'Turn off the daily session (free practice)' : 'Turn on the daily session', words: 'free practice plan', run: () => set({ daily: !settings.daily }) },
     ...(view === 'library' && voicing ? [{ id: 'to-builder', title: 'Change this shape in the builder', keys: 'B', words: 'build edit make new chord', run: toBuilder }] : []),
     ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave() }] : []),
     { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
     ...(notebook ?? []).map((n) => ({ id: `saved-${n.id}`, title: `Notebook: ${savedTitle(n)}`, words: 'notebook saved mine ' + (n.note ?? ''), run: () => goSaved(n.id!) })),
     ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? [])].join(' '), run: () => goProg(p.id) })),
-    { id: 'tuner', title: 'Tuner', keys: view === 'today' ? undefined : 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
-    { id: 'mic', title: settings.mic ? 'Stop using the mic in sessions' : 'Use the mic to check what I play', words: 'microphone listen play it', run: () => set({ mic: !settings.mic }) },
+    { id: 'tuner', title: 'Tuner', keys: 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
     { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
     { id: 'backup', title: 'Download a backup', words: 'export save', run: () => void downloadBackup() },
     { id: 'keys', title: 'Keyboard shortcuts', keys: '?', words: 'help', run: () => setHelp(true) },
   ]
 
-  const step = session ? session.steps[session.index] : undefined
   const status =
     view === 'build'
       ? `${build.reading ? chordLongName(build.reading.chord) : build.ident.pcs.length >= 2 ? 'unknown chord' : 'build'} · ${formatFrets(buildFrets)}`
       : view === 'library'
-      ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
-      : view === 'stats'
-        ? `${data?.progress.length ?? 0} chords learned · streak ${data?.streak ?? 0}`
+        ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
         : view === 'songs'
           ? `${prog.name.toLowerCase()} in ${keyName(progKey, prog.minor)} · ${numeralsText(prog, ' ')}`
-        : view === 'notebook'
-          ? (savedItem ? savedTitle(savedItem).toLowerCase() : 'notebook')
-        : !settings.daily
-          ? `free practice · streak ${data?.streak ?? 0}`
-          : step
-            ? `next: ${stepLabel(step).what.toLowerCase()} ${stepLabel(step).detail} · streak ${data?.streak ?? 0}`
-            : `done for today · streak ${data?.streak ?? 0}`
+          : savedItem
+            ? savedTitle(savedItem).toLowerCase()
+            : 'notebook'
   const hints =
     view === 'library'
       ? '←→ shape · ↑↓ chord · U up-strum · ⌘K search · ? keys'
       : view === 'build'
         ? 'A one by one · ←→ frets · I 1 3 5 · ⌘K search · ? keys'
-      : view === 'songs'
-        ? '←→ key · ↑↓ tempo · V version · [ ] next · F find · ? keys'
-        : view === 'notebook'
-          ? '←→ key · ↑↓ entry · ⌘K search · ? keys'
-        : view === 'stats'
-          ? 'T tuner · ⌘K search · ? keys'
-          : '⌘K search · ? keys'
-  const overdue = backupReminder(data?.attempts.length ? Math.min(...data.attempts.map((a) => a.at)) : undefined)
+        : view === 'songs'
+          ? '←→ key · ↑↓ tempo · V version · [ ] next · F find · ? keys'
+          : '←→ key · ↑↓ entry · ⌘K search · ? keys'
+  const made = [...(notebook ?? []), ...(shelf ?? []), ...chordTypes].map((x) => x.createdAt)
+  const overdue = backupReminder(made.length ? Math.min(...made) : undefined)
 
   return (
     <div className="app">
@@ -331,7 +307,7 @@ export default function App() {
         <div className="seg views" role="tablist" aria-label="View">
           {VIEWS.map((v) => (
             <button key={v.id} role="tab" aria-selected={view === v.id} onClick={() => go(v.id)}>
-              {v.id === 'today' && !settings.daily ? 'Practice' : v.label}
+              {v.label}
             </button>
           ))}
         </div>
@@ -366,10 +342,8 @@ export default function App() {
           <>
             <ProgressionList current={prog} onPick={goProg} />
           </>
-        ) : view === 'notebook' ? (
-          <NotebookList items={notebook} current={savedItem} onPick={goSaved} />
         ) : (
-          <Queue record={session} data={data} daily={settings.daily} />
+          <NotebookList items={notebook} current={savedItem} onPick={goSaved} />
         )}
       </section>
 
@@ -412,25 +386,13 @@ export default function App() {
           onNote={(m) => pick(m)}
         />
       )}
-      {view === 'today' &&
-        (!data ? (
-          <section className="mod screen" aria-busy="true" />
-        ) : !settings.daily ? (
-          <PracticeView data={data} lefty={settings.lefty} micOn={settings.mic} />
-        ) : session ? (
-          <SessionView record={session} data={data} lefty={settings.lefty} micOn={settings.mic} onLibrary={() => go('library')} />
-        ) : (
-          <section className="mod screen" aria-busy="true" />
-        ))}
       {view === 'songs' && (
         <ProgressionScreen
           key={prog.id}
           prog={prog}
           keyPc={progKey}
           capo={place.capo}
-          data={data}
           lefty={settings.lefty}
-          micOn={settings.mic}
           onKey={(pc) => update({ progKey: pc, capo: null })}
           onCapo={(capo) => update({ capo })}
           onPick={goProg}
@@ -441,7 +403,6 @@ export default function App() {
       {view === 'notebook' && (
         <NotebookScreen
           item={savedItem}
-          data={data}
           lefty={settings.lefty}
           onPick={goSaved}
           onOpenProg={(id, key) => goProg(id, key)}
@@ -449,7 +410,6 @@ export default function App() {
           tuning={tuning}
         />
       )}
-      {view === 'stats' && <StatsView data={data} />}
 
       {view === 'build' ? (
         <BuilderSide
@@ -482,11 +442,9 @@ export default function App() {
       ) : view === 'library' ? (
         <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
       ) : view === 'songs' ? (
-        <ProgressionSide prog={prog} data={data} onPick={goProg} />
-      ) : view === 'notebook' ? (
-        <NotebookSide item={savedItem} items={notebook} onPick={goSaved} />
+        <ProgressionSide prog={prog} onPick={goProg} />
       ) : (
-        <ProgressSide data={data} />
+        <NotebookSide item={savedItem} items={notebook} onPick={goSaved} />
       )}
 
       <footer className="lcd status mono">
@@ -500,12 +458,8 @@ export default function App() {
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       {showSettings && (
         <SettingsDialog
-          daily={settings.daily}
           lefty={settings.lefty}
-          mic={settings.mic}
-          onDaily={(daily) => set({ daily })}
           onLefty={(lefty) => set({ lefty })}
-          onMic={(mic) => set({ mic })}
           onClose={() => setShowSettings(false)}
         />
       )}
