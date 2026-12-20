@@ -70,23 +70,31 @@ export function Side({ chord, voicing, tuning, onTuning, onNote, lefty }: Props)
         </section>
       )}
 
-      <section className="mod" aria-label="Tuning">
-        <label className="lbl" htmlFor="tuning">
-          Tuning
-        </label>
-        <select id="tuning" className="select" value={TUNINGS.some((t) => t.id === tuning.id) ? tuning.id : 'custom'} onChange={(e) => e.target.value !== 'custom' && onTuning(e.target.value)}>
-          {TUNINGS.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} · {tuningLabel(t.notes)}
-            </option>
-          ))}
-          {!TUNINGS.some((t) => t.id === tuning.id) && <option value="custom">Custom · {tuningLabel(tuning.notes)}</option>}
-        </select>
-        <TuningEditor tuning={tuning} onTuning={onTuning} onNote={onNote} />
-      </section>
+      <TuningPanel tuning={tuning} onTuning={onTuning} onNote={onNote} />
 
       {!isStandard(tuning) && <WhatChanged chord={chord} tuning={tuning} lefty={lefty} />}
     </div>
+  )
+}
+
+/** The tuning: presets, and each string up or down a semitone. Children go under the presets. */
+export function TuningPanel({ tuning, onTuning, onNote, children }: { tuning: Tuning; onTuning: (id: string) => void; onNote: (midi: number) => void; children?: React.ReactNode }) {
+  return (
+    <section className="mod" aria-label="Tuning">
+      <label className="lbl" htmlFor="tuning">
+        Tuning
+      </label>
+      <select id="tuning" className="select" value={TUNINGS.some((t) => t.id === tuning.id) ? tuning.id : 'custom'} onChange={(e) => e.target.value !== 'custom' && onTuning(e.target.value)}>
+        {TUNINGS.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name} · {tuningLabel(t.notes)}
+          </option>
+        ))}
+        {!TUNINGS.some((t) => t.id === tuning.id) && <option value="custom">Custom · {tuningLabel(tuning.notes)}</option>}
+      </select>
+      {children}
+      <TuningEditor tuning={tuning} onTuning={onTuning} onNote={onNote} />
+    </section>
   )
 }
 

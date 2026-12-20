@@ -586,3 +586,5 @@ kbd { font: 500 11px var(--mono); padding: 1px 5px; border-radius: 4px; backgrou
 .build-field { display: flex; flex-direction: column; gap: 6px; }
 .build-preview { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
 .build-preview-name { font-size: 26px; }
+.build-keep { display: flex; flex-direction: column; gap: 6px; }
+.build-keep .seg { align-self: flex-start; }

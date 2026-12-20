@@ -52,3 +52,19 @@ export function buildInfo(frets: number[], tuning: Tuning, pick: number): BuildI
   return { ident, reading, chord, voicing, index, mine: !!list[index]?.mine }
 }
 
+
+/** The highest fret a retuned shape may use (the neck drawing goes to 15). */
+const TOP_FRET = 15
+
+/**
+ * The same notes in another tuning, string by string: a string tuned down a tone plays
+ * two frets higher. A note the string can no longer reach (below its open note, or past
+ * the 15th fret) is left out, and the string muted.
+ */
+export function refret(frets: number[], from: Tuning, to: Tuning): number[] {
+  return frets.map((f, s) => {
+    if (f < 0 || to.notes[s] == null || from.notes[s] == null) return MUTED
+    const next = from.notes[s] + f - to.notes[s]
+    return next < 0 || next > TOP_FRET ? MUTED : next
+  })
+}

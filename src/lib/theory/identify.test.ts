@@ -136,3 +136,18 @@ describe('clicking the builder', () => {
     expect(toggleFret([0, -1, -1, -1, -1, -1], 0, 0)).toEqual(empty)
   })
 })
+
+describe('retuning a built shape', () => {
+  it('keeps the notes: a string tuned down plays higher, and unreachable notes are muted', async () => {
+    const { refret } = await import('../builder')
+    const { tuningById } = await import('./tunings')
+    const dropD = tuningById('drop-d')!
+    // Drop D's low string is a tone lower, so the open E becomes fret 2.
+    expect(refret([0, 2, 2, 1, 0, 0], STANDARD, dropD)).toEqual([2, 2, 2, 1, 0, 0])
+    // Back to standard: the low D can't be reached on an E string, so it's muted.
+    expect(refret([0, -1, 0, 2, 3, 2], dropD, STANDARD)).toEqual([-1, -1, 0, 2, 3, 2])
+    // Same notes, same chord name.
+    expect(nameOf('022100')).toBe('E')
+    expect(chordName(identify([2, 2, 2, 1, 0, 0], dropD).readings[0].chord)).toBe('E')
+  })
+})

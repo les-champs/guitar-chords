@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BuilderList, BuilderScreen, BuilderSide } from './components/Builder'
-import { buildInfo, EMPTY_SHAPE, MAX_START, ROWS, shapeFrom } from './lib/builder'
+import { buildInfo, EMPTY_SHAPE, MAX_START, refret, ROWS, shapeFrom } from './lib/builder'
 import { ChordScreen } from './components/ChordScreen'
 import { CommandPalette, type Action } from './components/CommandPalette'
 import { Library } from './components/Library'
@@ -61,10 +61,12 @@ interface Settings {
   daily: boolean
   /** Use the mic to check what you play (Play it, mic-counted changes). */
   mic: boolean
+  /** Builder: retuning keeps the shape's frets (new chord) or its notes (new frets). */
+  buildKeep: 'frets' | 'notes'
 }
 
 const START: Place = { view: 'today', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null, build: EMPTY_SHAPE, buildAt: 1 }
-const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false }
+const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', daily: true, mic: false, buildKeep: 'frets' }
 const VIEWS: { id: View; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'library', label: 'Chords' },
@@ -416,6 +418,20 @@ export default function App() {
         <BuilderSide
           info={build}
           tuning={tuning}
+          keep={settings.buildKeep}
+          onKeep={(buildKeep) => set({ buildKeep })}
+          onNote={(m) => pick(m)}
+          onTuning={(id) => {
+            const next = tuningById(id)
+            if (!next) return
+            if (settings.buildKeep === 'notes') {
+              const frets = refret(buildFrets, tuning, next)
+              const lost = buildFrets.filter((f) => f >= 0).length - frets.filter((f) => f >= 0).length
+              setBuild(frets)
+              if (lost) showToast(`${lost === 1 ? 'One note is' : `${lost} notes are`} out of reach in ${next.name.toLowerCase()} tuning, so ${lost === 1 ? 'that string is' : 'those strings are'} muted.`)
+            }
+            set({ tuning: id })
+          }}
           onCreate={async (t) => {
             const typeId = await addChordType({ suffix: t.suffix, name: t.name, tones: t.tones, minorish: t.minorish, optional: t.optional })
             const plain = makeChord(t.root, typeId)

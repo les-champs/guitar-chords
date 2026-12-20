@@ -9,6 +9,7 @@ import type { Tuning } from '../lib/theory/tunings'
 import { formatFrets, MUTED, parseFrets, voicingNotes } from '../lib/theory/voicings'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
+import { TuningPanel } from './Side'
 import { Fretboard } from './Fretboard'
 import { SaveKey } from './SaveKey'
 
@@ -274,11 +275,16 @@ function namesHint(first: Reading, second?: Reading): string {
 interface SideProps {
   info: BuildInfo
   tuning: Tuning
+  /** Change the tuning; `keep` says whether the shape keeps its frets or its notes. */
+  onTuning: (id: string) => void
+  keep: 'frets' | 'notes'
+  onKeep: (keep: 'frets' | 'notes') => void
+  onNote: (midi: number) => void
   onCreate: (t: { root: number; suffix: string; name: string; tones: [number, number][]; minorish?: boolean; optional?: number[] }) => void
 }
 
 /** Right panel: what the builder found, and naming a new chord type. */
-export function BuilderSide({ info, tuning, onCreate }: SideProps) {
+export function BuilderSide({ info, tuning, onTuning, keep, onKeep, onNote, onCreate }: SideProps) {
   const { ident, reading } = info
   const count = ident.pcs.length
   const [naming, setNaming] = useState(false)
@@ -334,6 +340,25 @@ export function BuilderSide({ info, tuning, onCreate }: SideProps) {
         </div>
         {info.voicing.frets.some((f) => f > 0) && info.voicing.fingers.every((f) => f === 0) && <p className="fine note-bad">This one may need more than four fingers.</p>}
       </section>
+
+      <TuningPanel tuning={tuning} onTuning={onTuning} onNote={onNote}>
+        <div className="build-keep">
+          <span className="lbl">When you retune</span>
+          <div className="seg small" role="tablist" aria-label="When you retune">
+            <button role="tab" aria-selected={keep === 'frets'} onClick={() => onKeep('frets')} title="Same fingers, new sound: what does this shape make in the new tuning?">
+              Keep the frets
+            </button>
+            <button role="tab" aria-selected={keep === 'notes'} onClick={() => onKeep('notes')} title="Same chord, new fingers: how do I play these notes in the new tuning?">
+              Keep the notes
+            </button>
+          </div>
+          <p className="fine">
+            {keep === 'frets'
+              ? 'Your fingers stay put and the chord changes: see what this shape makes in another tuning.'
+              : 'The chord stays the same and the frets move: see how to play these notes in another tuning.'}
+          </p>
+        </div>
+      </TuningPanel>
     </div>
   )
 }
