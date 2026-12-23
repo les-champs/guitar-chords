@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ChordPanel } from './components/ChordPanel'
 import { Settings as SettingsDialog } from './components/Settings'
 import { Neck, ShapeEditor } from './components/ShapeEditor'
@@ -15,13 +15,14 @@ import { shapeGroups, stepRoot, stepShape, warmUp, withHand, type FinderMode, ty
 import { asSongChord, hear, setHearing, shapesFor, type Hand } from './lib/hand'
 import { readPlace, START, type Place } from './lib/place'
 import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
-import { changeChord, chordAt, fixCursor, insertChords, isEmpty, songKey, songTitle, songTuning, type Cursor } from './lib/song'
-import { addSong, deleteSong, duplicateSong, editSong, redoSong, restoreSong, undoSong, useHistory, useSongs, type EditOptions } from './lib/songs'
+import { changeChord, chordAt, fixCursor, insertChords, isEmpty, moveCapo, songKey, songTitle, songTuning, type Cursor } from './lib/song'
+import { addSong, deleteSong, duplicateSong, editSong, redoSong, restoreSong, undoSong, useSongs, type EditOptions } from './lib/songs'
 import { chordFromId, chordId, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
 import { spellIn, type Key } from './lib/theory/key'
 import { pretty } from './lib/theory/notes'
 import { STANDARD, tuningById } from './lib/theory/tunings'
 import { formatFrets, parseFrets, voicingNotes } from './lib/theory/voicings'
+import { showTheme } from './lib/theme'
 import { showToast } from './lib/toast'
 import { typingIn, useKeys } from './lib/useKeys'
 import { useStoredState } from './lib/useStoredState'
@@ -35,13 +36,13 @@ interface Settings {
   tuning: string
   /** Editing a shape: retuning keeps the shape's frets (new chord) or its notes (new frets). */
   buildKeep: 'frets' | 'notes'
-  loop: boolean
-  click: boolean
   /** Picking a chord plays it. */
   hear: boolean
+  /** Light mode; otherwise dark. */
+  light: boolean
 }
 
-const DEFAULTS: Settings = { lefty: false, intervals: false, tuning: 'standard', buildKeep: 'frets', loop: false, click: false, hear: true }
+const DEFAULTS: Settings = { lefty: false, intervals: false, tuning: 'standard', buildKeep: 'frets', hear: true, light: false }
 
 export default function App() {
   const songs = useSongs()
@@ -57,6 +58,7 @@ function Studio({ songs }: { songs: Song[] }) {
   const settings = { ...DEFAULTS, ...storedSettings }
   const set = (s: Partial<Settings>) => setSettings((was) => ({ ...DEFAULTS, ...was, ...s }))
   useEffect(() => setHearing(settings.hear), [settings.hear])
+  useLayoutEffect(() => showTheme(settings.light), [settings.light])
   const toggleHear = () => {
     set({ hear: !settings.hear })
     showToast(settings.hear ? 'Chord sound off.' : 'Chord sound on.')
@@ -71,15 +73,20 @@ function Studio({ songs }: { songs: Song[] }) {
   // ── The song ──
   const song = useMemo(() => songs.find((s) => s.id === place.song) ?? songs[0], [songs, place.song])
   const cursor = fixCursor(song, place)
-  // The browser tab, and the name a printed song is saved under.
+  // The browser tab has the site's name; while printing it's the song's, so a PDF is saved under that.
   useEffect(() => {
-    document.title = songTitle(song)
+    const before = () => void (document.title = songTitle(song))
+    const after = () => void (document.title = 'Songwriter')
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+    }
   }, [song])
   const key = useMemo(() => songKey(song), [song])
-  const { canUndo, canRedo } = useHistory(song.id)
   const setCursor = (c: Cursor) => update({ song: song.id!, section: c.section, at: c.at })
   const edit = (f: (s: Song) => Song, options: EditOptions = {}) => void editSong(song.id!, f, { cursor, ...options })
-  const setKey = (k: Key | undefined) => edit((s) => ({ ...s, key: k }))
   const openSong = (s: Song) => {
     closeEditor()
     const first = s.sections[0]
@@ -161,6 +168,12 @@ function Studio({ songs }: { songs: Song[] }) {
   }
 
   const picked = chordAt(song, cursor)
+  /** Same sound, other shapes: the selected chord stays in hand, in its new shape. */
+  const recapo = (to: number) => {
+    edit((s) => moveCapo(s, to))
+    const now = chordAt(moveCapo(song, to), cursor)
+    if (now && !editing) takeFrom(now)
+  }
 
   // ── Favorites and custom shapes ──
   const favorite = hand ? findShape(shelf, 'fav', chordId(hand.chord), hand.frets, hand.tuning.id) : undefined
@@ -271,6 +284,7 @@ function Studio({ songs }: { songs: Song[] }) {
     else if (k === 't') setDialog('tuner')
     else if (k === ',') setDialog('settings')
     else if (k === 'h') toggleHear()
+    else if (k === 'l') set({ light: !settings.light })
     else if (editing) return false
     else if (k === 'v') setMode(mode === 'saved' ? 'root' : 'saved')
     else if (k === 'e') setMode(mode === 'chord' ? 'root' : 'chord')
@@ -304,6 +318,12 @@ function Studio({ songs }: { songs: Song[] }) {
           onPick={(id) => openSong(songs.find((s) => s.id === id)!)}
           onNew={() => void newSong()}
           onSettings={() => setDialog('settings')}
+          onCapo={recapo}
+          onDuplicate={async () => {
+            const id = await duplicateSong(song)
+            update({ song: id, section: null, at: -1 })
+          }}
+          onDelete={() => void removeSong()}
           overdue={overdue}
           editing={editing}
         />
@@ -317,20 +337,10 @@ function Studio({ songs }: { songs: Song[] }) {
         // While you edit a shape, clicking in the song only says where it goes.
         onTake={(c) => !editing && takeFrom(c)}
         onReplace={replace}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={() => void undo(true)}
-        onRedo={() => void undo(false)}
-        loop={settings.loop}
-        onLoop={() => set({ loop: !settings.loop })}
-        click={settings.click}
-        onClick={() => set({ click: !settings.click })}
+        tuning={tuning}
+        onTuning={editing ? retuneBuild : pickTuning}
+        onTuner={() => setDialog('tuner')}
         lefty={lefty}
-        onDuplicate={async () => {
-          const id = await duplicateSong(song)
-          update({ song: id, section: null, at: -1 })
-        }}
-        onDelete={() => void removeSong()}
         neck={editing ? <Neck frets={buildFrets} info={build} tuning={tuning} lefty={lefty} onFrets={setBuild} /> : undefined}
       />
 
@@ -350,8 +360,6 @@ function Studio({ songs }: { songs: Song[] }) {
           onPick={(n) => setPickState({ shape: place.build, pick: n })}
           onToggleIntervals={() => set({ intervals: !settings.intervals })}
           onKeepNotes={() => set({ buildKeep: settings.buildKeep === 'notes' ? 'frets' : 'notes' })}
-          onTuning={retuneBuild}
-          onTuner={() => setDialog('tuner')}
           onSave={saveBuild}
           onCreate={async (t) => {
             const typeId = await addChordType({ suffix: t.suffix, name: t.name, tones: t.tones, minorish: t.minorish, optional: t.optional })
@@ -383,14 +391,11 @@ function Studio({ songs }: { songs: Song[] }) {
           groups={groups}
           onStep={step}
           tuning={tuning}
-          onTuning={pickTuning}
-          onTuner={() => setDialog('tuner')}
           onAdd={addChords}
           onReplace={differs ? replace : null}
           replacing={picked?.name ?? ''}
           songKey={key}
           listKey={listKey}
-          onKey={setKey}
           onEdit={openEditor}
           fav={!!favorite}
           onFav={toggleFav}
@@ -407,7 +412,7 @@ function Studio({ songs }: { songs: Song[] }) {
       )}
 
       {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
-      {dialog === 'settings' && <SettingsDialog lefty={lefty} onLefty={(l) => set({ lefty: l })} hear={settings.hear} onHear={(h) => set({ hear: h })} onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog lefty={lefty} onLefty={(l) => set({ lefty: l })} hear={settings.hear} onHear={(h) => set({ hear: h })} light={settings.light} onLight={(l) => set({ light: l })} onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} />}
       {dialog === 'tuner' && <Tuner tuning={tuning} onTuning={editing ? retuneBuild : pickTuning} onClose={() => setDialog(null)} />}
       <Toasts />
     </div>

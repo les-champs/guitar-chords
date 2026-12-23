@@ -15,7 +15,6 @@ import {
   removeChord,
   removeSection,
   rowsOf,
-  setBar,
   setBeats,
   songKey,
   stepCursor,
@@ -164,20 +163,14 @@ describe('time', () => {
     expect(rows[1]).toEqual([{ i: 3, start: 0, span: 4, first: false }])
     expect(rowsOf([], 4)).toEqual([])
   })
-  it('plays from a section on with its repeats, or loops one', () => {
+  it('plays from a section on with its repeats', () => {
     const s = song([ch('C'), ch('G', undefined, 2)], [], [ch('F')])
     s.sections[0].repeat = 2
-    const all = timelineOf(s, 's0', false)
+    const all = timelineOf(s, 's0')
     // The verse is a bar and a half: it fills its second bar before going round again.
     expect(all.steps.map((x) => [x.section, x.start])).toEqual([['s0', 0], ['s0', 4], ['s0', 8], ['s0', 12], ['s2', 16]])
     expect(all.beats).toBe(20)
-    expect(timelineOf(s, 's0', true).beats).toBe(8)
-    expect(timelineOf(s, 's1', true)).toEqual({ steps: [], beats: 0 })
-  })
-  it('changes time signature by whole bars', () => {
-    const s = song([ch('C'), ch('G', undefined, 8), ch('F', undefined, 2)])
-    expect(setBar(s, 3).sections[0].chords.map((c) => c.beats)).toEqual([3, 6, 2])
-    expect(setBar(s, 6).sections[0].chords.map((c) => c.beats)).toEqual([6, 12, 3])
+    expect(timelineOf(s, 's2')).toEqual({ steps: [{ section: 's2', at: 0, start: 0 }], beats: 4 })
   })
 })
 
@@ -194,6 +187,6 @@ describe('reading and sharing', () => {
     const s: Song = { ...song([ch('G', '320003'), ch('D', 'xx0232')]), title: 'Paper Boats', capo: 2 }
     s.sections[0].lyrics = 'Fold the morning'
     s.sections[0].repeat = 2
-    expect(chartText(s, 'G')).toBe('Paper Boats\nKey G · Capo 2 · 4/4 · 92 bpm\n\n[Verse] ×2\n| G | D |\nFold the morning\n\nG        320003\nD        xx0232\n')
+    expect(chartText(s, 'G')).toBe('Paper Boats\nKey G · Capo 2\n\n[Verse] ×2\n| G | D |\nFold the morning\n\nG        320003\nD        xx0232\n')
   })
 })

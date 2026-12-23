@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useSyncExternalStore } from 'react'
 import { db, type Song } from './db'
 import { songFromSaved } from './oldNotebook'
 import { blankSong, isEmpty, newId, type Cursor } from './song'
@@ -40,12 +39,6 @@ interface History {
   future: Entry[]
 }
 const histories = new Map<number, History>()
-const listeners = new Set<() => void>()
-let version = 0
-const changed = () => {
-  version++
-  listeners.forEach((l) => l())
-}
 const MOST = 200
 /** Typing in one field, or holding a key down, undoes as one change. */
 const TOGETHER_MS = 1200
@@ -58,7 +51,6 @@ function remember(id: number, before: Entry) {
   else h.past = [...h.past, before].slice(-MOST)
   h.future = []
   histories.set(id, h)
-  changed()
 }
 
 export interface EditOptions {
@@ -90,25 +82,12 @@ async function step(id: number, back: boolean, cursor?: Cursor): Promise<Cursor 
     if (!h || !to) return undefined
     ;(back ? h.future : h.past).push({ song: now, cursor, time: 0 })
     await db.songs.put({ ...to.song, updatedAt: Date.now() })
-    changed()
     return to.cursor
   })
 }
 
 export const undoSong = (id: number, cursor?: Cursor) => step(id, true, cursor)
 export const redoSong = (id: number, cursor?: Cursor) => step(id, false, cursor)
-
-export function useHistory(id: number | undefined): { canUndo: boolean; canRedo: boolean } {
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => version,
-  )
-  const h = id == null ? undefined : histories.get(id)
-  return { canUndo: !!h?.past.length, canRedo: !!h?.future.length }
-}
 
 // ── The list ──
 

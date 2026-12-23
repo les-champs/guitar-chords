@@ -7,7 +7,6 @@ import type { Tuning } from '../lib/theory/tunings'
 import { formatFrets, MUTED, parseFrets } from '../lib/theory/voicings'
 import { useKeys } from '../lib/useKeys'
 import { ChordDiagram } from './ChordDiagram'
-import { TunerKey, TuningSelect } from './Finder'
 import { Fretboard } from './Fretboard'
 import { Stepper } from './ui'
 
@@ -30,8 +29,6 @@ interface Props {
   onPick: (i: number) => void
   onToggleIntervals: () => void
   onKeepNotes: () => void
-  onTuning: (id: string) => void
-  onTuner: () => void
   onSave: () => void
   onCreate: (t: NewType) => void
   onStrum: (how: 'down' | 'up' | 'arp') => void
@@ -93,15 +90,13 @@ export function ShapeEditor(p: Props) {
       <div className="source-head">
         <FretsField frets={frets} onFrets={p.onFrets} onAdd={p.onAdd} />
         <button className="key" onClick={p.onDone}>
-          Done <kbd>esc</kbd>
+          Done
         </button>
       </div>
       <div className="source-head">
-        <TuningSelect tuning={p.tuning} onTuning={p.onTuning} />
         <button className={`key${p.keepNotes ? ' on' : ''}`} aria-pressed={p.keepNotes} onClick={p.onKeepNotes} title="Retuning keeps the notes and moves the frets">
-          Keep notes <kbd>K</kbd>
+          Keep notes
         </button>
-        <TunerKey onClick={p.onTuner} />
       </div>
 
       <div className="lcd edit-box">
@@ -110,7 +105,7 @@ export function ShapeEditor(p: Props) {
           {reading && reading.missing.length > 0 && nameable && <small>no {missingText(reading)}</small>}
           <span className="gap" />
           <button className={`chip${p.intervals ? ' lit' : ''}`} aria-pressed={p.intervals} onClick={p.onToggleIntervals} title="Intervals on the diagram">
-            1 3 5 <kbd>I</kbd>
+            1 3 5
           </button>
         </div>
         <div className="stage-diagram">
@@ -141,26 +136,26 @@ export function ShapeEditor(p: Props) {
         <>
           <div className="keys spread">
             <button className="key" onClick={() => p.onStrum('down')} disabled={!sounding}>
-              Hear it <kbd>space</kbd>
+              Hear it
             </button>
             <button className="key" onClick={() => p.onStrum('arp')} disabled={!sounding}>
-              One by one <kbd>A</kbd>
+              One by one
             </button>
           </div>
           <div className="keys spread">
-            <Stepper label="Fret" down="Lower frets ←" up="Higher frets →" onDown={() => move(-1)} onUp={() => move(1)} atMin={p.start <= 1} atMax={p.start >= MAX_START}>
+            <Stepper label="Fret" down="Lower frets" up="Higher frets" onDown={() => move(-1)} onUp={() => move(1)} atMin={p.start <= 1} atMax={p.start >= MAX_START}>
               {p.start}
             </Stepper>
             <button className="key" onClick={clear} disabled={!sounding}>
-              Clear <kbd>X</kbd>
+              Clear
             </button>
           </div>
           <div className="keys spread">
             <button className="key" onClick={() => setNaming(true)} disabled={!nameable}>
-              Name it <kbd>N</kbd>
+              Name it
             </button>
             <button className={`key${p.saved ? ' lit' : ''}`} aria-pressed={p.saved} onClick={save} disabled={!nameable && !reading}>
-              {p.saved ? 'Saved' : 'Save'} <kbd>S</kbd>
+              {p.saved ? 'Saved' : 'Save'}
             </button>
           </div>
         </>
@@ -168,10 +163,10 @@ export function ShapeEditor(p: Props) {
 
       <div className="commit">
         <button className="key lamp" onClick={p.onAdd} disabled={!sounding}>
-          Add {sounding ? pretty(info.name) : ''} <kbd>↵</kbd>
+          Add {sounding ? pretty(info.name) : ''}
         </button>
         <button className="key" onClick={() => p.onReplace?.()} disabled={!p.onReplace} title={p.replacing ? `Swap ${pretty(p.replacing)} for this` : undefined}>
-          Replace <kbd>R</kbd>
+          Replace
         </button>
       </div>
     </section>

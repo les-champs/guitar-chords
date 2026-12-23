@@ -10,7 +10,7 @@ import { parseChordList } from '../lib/theory/progressions'
 import type { Tuning } from '../lib/theory/tunings'
 import { useKeys } from '../lib/useKeys'
 import { typeUses } from '../lib/userChords'
-import { KeySelect, RootPads, SavedKey, ShapeList, TunerKey, TuningSelect, TypeList } from './Finder'
+import { RootPads, SavedKey, ShapeList, TypeList } from './Finder'
 import { Icon } from './ui'
 
 interface Props {
@@ -29,8 +29,6 @@ interface Props {
   /** The next or previous shape on show. */
   onStep: (dir: 1 | -1) => void
   tuning: Tuning
-  onTuning: (id: string) => void
-  onTuner: () => void
   onAdd: (chords: SongChord[]) => void
   /** Swap the selected chord for the one in hand; null when there's nothing to swap. */
   onReplace: (() => void) | null
@@ -38,7 +36,6 @@ interface Props {
   /** The song's key (null: no chords to tell by yet), and the one the roots are laid out in. */
   songKey: Key | null
   listKey: Key
-  onKey: (key: Key | undefined) => void
   /** Open the shape in hand in the editor. */
   onEdit: () => void
   fav: boolean
@@ -134,27 +131,21 @@ export function ChordPanel(p: Props) {
             autoComplete="off"
             autoCapitalize="off"
           />
-          <kbd>A</kbd>
         </label>
         <SavedKey mode={mode} onMode={cleared(p.onMode)} />
-      </div>
-      <div className="source-head">
-        <KeySelect songKey={key} set={!!song.key} onKey={p.onKey} />
-        <TuningSelect tuning={tuning} onTuning={p.onTuning} />
-        <TunerKey onClick={p.onTuner} />
       </div>
       <RootPads songKey={p.listKey} chord={mode === 'saved' ? null : chord} onPick={cleared(p.onRoot)} onAdd={addUsual} />
 
       <div className="hand-head">
         <button className={`key hand-name${mode === 'chord' ? ' on' : ''}`} aria-pressed={mode === 'chord'} onClick={() => cleared(p.onMode)(mode === 'chord' ? 'root' : 'chord')} title="All its shapes">
           <span className="mono">{pretty(chordName(chord))}</span>
-          {more > 0 && <small>+{more}</small>} <kbd>E</kbd>
+          {more > 0 && <small>+{more}</small>}
         </button>
         <button className={`key${p.fav ? ' lit' : ''}`} onClick={p.onFav} disabled={!hand} aria-pressed={p.fav} aria-label="Favorite" title="Favorite">
-          <Icon name="heart" size={16} fill={p.fav} /> <kbd>F</kbd>
+          <Icon name="heart" size={16} fill={p.fav} />
         </button>
         <button className="key" onClick={p.onEdit}>
-          Edit <kbd>B</kbd>
+          Edit
         </button>
       </div>
       <div className="lcd shape-box">
@@ -177,10 +168,10 @@ export function ChordPanel(p: Props) {
 
       <div className="commit">
         <button className="key lamp" onClick={() => add()} disabled={bad || (many ? !many.length : !hand)}>
-          {many ? `Add ${many.length} chords` : `Add ${hand ? pretty(chordName(hand.chord)) : ''}`} <kbd>↵</kbd>
+          {many ? `Add ${many.length} chords` : `Add ${hand ? pretty(chordName(hand.chord)) : ''}`}
         </button>
         <button className="key" onClick={() => p.onReplace?.()} disabled={!p.onReplace || !!many || bad} title={p.replacing ? `Swap ${pretty(p.replacing)} for this` : undefined}>
-          Replace <kbd>R</kbd>
+          Replace
         </button>
       </div>
     </section>

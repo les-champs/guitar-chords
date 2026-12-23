@@ -119,13 +119,6 @@ export function moveChord(s: Song, from: Cursor, to: Cursor): { song: Song; curs
 /** The lengths offered as keys: parts of a bar, a bar, two bars. */
 export const lengthsFor = (bar: number) => (bar === 6 ? [1, 2, 3, 6, 12] : bar === 3 ? [1, 2, 3, 6] : [1, 2, 3, 4, 8])
 
-/** Another time signature: whole bars stay whole bars, and shorter chords keep their share. */
-export function setBar(s: Song, bar: number): Song {
-  if (bar === s.bar) return s
-  const fit = (b: number) => clamp(Math.round((b * bar) / s.bar), 1, maxBeats(bar))
-  return { ...s, bar, sections: s.sections.map((x) => ({ ...x, chords: x.chords.map((c) => ({ ...c, beats: fit(c.beats) })) })) }
-}
-
 // ── Sections ──
 
 export const SECTION_NAMES = ['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Outro']
@@ -276,14 +269,14 @@ export interface Timeline {
   beats: number
 }
 
-/** The song from a section on (each repeated as marked), or that section alone. A section always fills its last bar. */
-export function timelineOf(s: Song, from: string, only: boolean): Timeline {
+/** The song from a section on, each repeated as marked. A section always fills its last bar. */
+export function timelineOf(s: Song, from: string): Timeline {
   const i = Math.max(0, s.sections.findIndex((x) => x.id === from))
   const steps: Step[] = []
   let beats = 0
-  for (const sec of only ? [s.sections[i]] : s.sections.slice(i)) {
+  for (const sec of s.sections.slice(i)) {
     if (!sec.chords.length) continue
-    for (let r = 0; r < (only ? 1 : (sec.repeat ?? 1)); r++) {
+    for (let r = 0; r < (sec.repeat ?? 1); r++) {
       sec.chords.forEach((c, at) => {
         steps.push({ section: sec.id, at, start: beats })
         beats += c.beats
@@ -311,11 +304,9 @@ export function barsText(chords: SongChord[], bar: number): string {
   return bars.length ? `| ${bars.join(' | ')} |` : ''
 }
 
-export const TIME: Record<number, string> = { 4: '4/4', 3: '3/4', 6: '6/8' }
-
 /** The whole song as plain text, to paste anywhere. */
 export function chartText(s: Song, keyText: string): string {
-  const head = [songTitle(s), [keyText && `Key ${keyText}`, s.capo ? `Capo ${s.capo}` : '', TIME[s.bar], `${s.tempo} bpm`].filter(Boolean).join(' · ')]
+  const head = [songTitle(s), [keyText && `Key ${keyText}`, s.capo ? `Capo ${s.capo}` : ''].filter(Boolean).join(' · ')]
   const body = s.sections.map((x) => [`[${x.name}]${(x.repeat ?? 1) > 1 ? ` ×${x.repeat}` : ''}`, barsText(x.chords, s.bar), x.lyrics?.trim()].filter(Boolean).join('\n'))
   const shapes = new Map<string, string>()
   for (const c of allChordsOf(s)) {

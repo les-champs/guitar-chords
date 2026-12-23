@@ -8,12 +8,14 @@ interface Props {
   onLefty: (on: boolean) => void
   hear: boolean
   onHear: (on: boolean) => void
+  light: boolean
+  onLight: (on: boolean) => void
   onKeys: () => void
   onClose: () => void
 }
 
-/** Settings: chord sound, left-handed diagrams and backups. */
-export function Settings({ lefty, onLefty, hear, onHear, onKeys, onClose }: Props) {
+/** Settings: chord sound, left-handed diagrams, light mode and backups. */
+export function Settings({ lefty, onLefty, hear, onHear, light, onLight, onKeys, onClose }: Props) {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [backedUp, setBackedUp] = useState(lastBackup())
   const file = useRef<HTMLInputElement>(null)
@@ -33,16 +35,20 @@ export function Settings({ lefty, onLefty, hear, onHear, onKeys, onClose }: Prop
 
         <label className="switch">
           <input type="checkbox" checked={hear} onChange={(e) => onHear(e.target.checked)} />
-          <span>Play chords when clicked</span> <kbd>H</kbd>
+          <span>Play chords when clicked</span>
         </label>
         <label className="switch">
           <input type="checkbox" checked={lefty} onChange={(e) => onLefty(e.target.checked)} />
           <span>Left-handed diagrams</span>
         </label>
+        <label className="switch">
+          <input type="checkbox" checked={light} onChange={(e) => onLight(e.target.checked)} />
+          <span>Light mode</span>
+        </label>
 
         <div className="setting-block">
           <button className="key" onClick={onKeys}>
-            Keyboard shortcuts <kbd>?</kbd>
+            Keyboard shortcuts
           </button>
         </div>
 

@@ -3,7 +3,7 @@ import type { ChordType, Shelved } from '../lib/db'
 import { findHand, foundName, type FinderMode, type FoundShape, type ShapeGroup } from '../lib/finder'
 import type { Hand } from '../lib/hand'
 import { chordName, type Chord } from '../lib/theory/chords'
-import { keyLabel, numeralFor, prettyNumeral, rootsInKey, type Key } from '../lib/theory/key'
+import { numeralFor, prettyNumeral, rootsInKey, type Key } from '../lib/theory/key'
 import { pretty } from '../lib/theory/notes'
 import { TUNINGS, tuningLabel, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { formatFrets } from '../lib/theory/voicings'
@@ -13,23 +13,6 @@ import { Icon, Select } from './ui'
 /**
  * The pieces for finding a chord: a root, then its shapes. What fits the song's key is bright, the rest dim.
  */
-
-const KEYS: Key[] = [false, true].flatMap((minor) => Array.from({ length: 12 }, (_, pc) => ({ pc, minor })))
-const keyValue = (k: Key) => `${k.pc}${k.minor ? 'm' : ''}`
-
-/** The song's key: set, or worked out from its chords. */
-export function KeySelect({ songKey: key, set, onKey }: { songKey: Key | null; set: boolean; onKey: (k: Key | undefined) => void }) {
-  return (
-    <Select value={set && key ? keyValue(key) : 'auto'} onPick={(v) => onKey(v === 'auto' ? undefined : KEYS.find((k) => keyValue(k) === v))} aria-label="Key">
-      <option value="auto">{key && !set ? `Key of ${pretty(keyLabel(key))}` : 'Auto key'}</option>
-      {KEYS.map((k) => (
-        <option key={keyValue(k)} value={keyValue(k)}>
-          Key of {pretty(keyLabel(k))}
-        </option>
-      ))}
-    </Select>
-  )
-}
 
 /** Tunings as a short list: the usual ones, and the one you're in when it's your own. */
 export function TuningSelect({ tuning, onTuning, notes, id }: { tuning: Tuning; onTuning: (id: string) => void; notes?: boolean; id?: string }) {
@@ -47,11 +30,11 @@ export function TuningSelect({ tuning, onTuning, notes, id }: { tuning: Tuning; 
   )
 }
 
-/** The tuner, beside the tuning. */
+/** Opens the tuner. */
 export function TunerKey({ onClick }: { onClick: () => void }) {
   return (
     <button className="key" onClick={onClick} aria-label="Tuner" title="Tuner">
-      <Icon name="fork" size={16} /> <kbd>T</kbd>
+      <Icon name="fork" size={16} />
     </button>
   )
 }
@@ -61,7 +44,7 @@ export function SavedKey({ mode, onMode }: { mode: FinderMode; onMode: (m: Finde
   const on = mode === 'saved'
   return (
     <button className={`key${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onMode(on ? 'root' : 'saved')} title="Favorites and custom shapes">
-      Saved <kbd>V</kbd>
+      Saved
     </button>
   )
 }

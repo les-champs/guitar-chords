@@ -109,20 +109,19 @@ export function Tuner({ tuning, onTuning, onClose }: Props) {
         <div className="tuner-strings" role="group" aria-label="Strings: click to hear the target note and tune that string">
           {tuning.notes.map((n, s) => (
             <div key={s} className="tune-col">
-              <button className="key" disabled={!canNudge(s, 1)} onClick={() => nudge(s, 1)} aria-label={`Tune ${STRING_NAMES[s]} string up`} title="Up a semitone ↑">
+              <button className="key" disabled={!canNudge(s, 1)} onClick={() => nudge(s, 1)} aria-label={`Tune ${STRING_NAMES[s]} string up`} title="Up a semitone">
                 <Icon name="up" size={14} />
               </button>
               <button className={`key${locked === s ? ' on' : ''}${reading?.string === s ? ' near' : ''}`} onClick={() => (setLocked(s), pick(n, s))} title={`${STRING_NAMES[s]} string: hear ${midiName(n, flats)}`}>
                 <span className="mono">{pretty(midiName(n, flats))}</span>
-                <kbd>{6 - s}</kbd>
               </button>
-              <button className="key" disabled={!canNudge(s, -1)} onClick={() => nudge(s, -1)} aria-label={`Tune ${STRING_NAMES[s]} string down`} title="Down a semitone ↓">
+              <button className="key" disabled={!canNudge(s, -1)} onClick={() => nudge(s, -1)} aria-label={`Tune ${STRING_NAMES[s]} string down`} title="Down a semitone">
                 <Icon name="down" size={14} />
               </button>
             </div>
           ))}
           <button className={`key${locked == null ? ' on' : ''}`} onClick={() => setLocked(null)}>
-            Auto <kbd>0</kbd>
+            Auto
           </button>
         </div>
         <MicMeter status={mic.status} error={mic.error} level={mic.level} note="Listening" />

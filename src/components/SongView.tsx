@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Section, Song, SongChord } from '../lib/db'
 import { hear } from '../lib/hand'
 import { audioContext } from '../lib/audio/synth'
@@ -17,7 +17,6 @@ import {
   lengthsFor,
   MAX_CAPO,
   maxBeats,
-  moveCapo,
   moveChord,
   moveSection,
   newId,
@@ -27,13 +26,11 @@ import {
   removeSection,
   rowsOf,
   SECTION_NAMES,
-  setBar,
   setBeats,
   songKey,
   songTitle,
   songTuning,
   stepCursor,
-  TIME,
   timelineOf,
   transpose,
   tuningOf,
@@ -44,13 +41,14 @@ import { chordFromId } from '../lib/theory/chords'
 import { keyLabel, numeralFor } from '../lib/theory/key'
 import { voicingFrom, voicingsFor } from '../lib/theory/library'
 import { mod12, pretty } from '../lib/theory/notes'
-import { tuningById, tuningTag } from '../lib/theory/tunings'
+import { tuningById, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { formatFrets, voicingNotes } from '../lib/theory/voicings'
 import { showToast } from '../lib/toast'
 import { useKeys } from '../lib/useKeys'
 import { usePlayer } from '../lib/usePlayer'
 import { ChordDiagram } from './ChordDiagram'
-import { Field, Icon, Select, Stepper } from './ui'
+import { TunerKey, TuningSelect } from './Finder'
+import { Field, Icon, Stepper } from './ui'
 
 // ── Left panel ──
 
@@ -60,13 +58,17 @@ interface ListProps {
   onPick: (id: number) => void
   onNew: () => void
   onSettings: () => void
+  /** The open song's ⋯ menu. */
+  onCapo: (capo: number) => void
+  onDuplicate: () => void
+  onDelete: () => void
   /** It's been a while since the last backup. */
   overdue: boolean
   /** The shape editor has the keyboard. */
   editing: boolean
 }
 
-export function SongList({ songs, current, onPick, onNew, onSettings, overdue, editing }: ListProps) {
+export function SongList({ songs, current, onPick, onNew, onSettings, onCapo, onDuplicate, onDelete, overdue, editing }: ListProps) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => scrollToCurrent(list.current), [current.id])
   useKeys((k) => {
@@ -77,19 +79,22 @@ export function SongList({ songs, current, onPick, onNew, onSettings, overdue, e
     <>
       <div className="source-head">
         <button className="key fill" onClick={onNew}>
-          New song <kbd>N</kbd>
+          New song
         </button>
-        <button className="key icon-key" onClick={onSettings} aria-label={overdue ? 'Settings (backup due)' : 'Settings'} title={overdue ? 'Settings: backup due' : 'Settings ,'}>
+        <button className="key icon-key" onClick={onSettings} aria-label={overdue ? 'Settings (backup due)' : 'Settings'} title={overdue ? 'Settings: backup due' : 'Settings'}>
           <Icon name="gear" />
           {overdue && <span className="dot" />}
         </button>
       </div>
       <div className="list" ref={list}>
         {songs.map((s) => (
-          <button key={s.id} className="row two" aria-current={s.id === current.id} onClick={() => onPick(s.id!)}>
-            <span className="row-name">{songTitle(s)}</span>
-            <span className="row-sub mono">{pretty(allChordsOf(s).slice(0, 8).map((c) => c.name).join(' ')) || ' '}</span>
-          </button>
+          <div key={s.id} className="song-row">
+            <button className="row two" aria-current={s.id === current.id} onClick={() => onPick(s.id!)}>
+              <span className="row-name">{songTitle(s)}</span>
+              <span className="row-sub mono">{pretty(allChordsOf(s).slice(0, 8).map((c) => c.name).join(' ')) || ' '}</span>
+            </button>
+            {s.id === current.id && <SongMenu song={s} onCapo={onCapo} onDuplicate={onDuplicate} onDelete={onDelete} />}
+          </div>
         ))}
       </div>
     </>
@@ -107,29 +112,23 @@ interface ScreenProps {
   onTake: (c: SongChord) => void
   /** Swap the selected chord for the one in hand. */
   onReplace: () => void
-  canUndo: boolean
-  canRedo: boolean
-  onUndo: () => void
-  onRedo: () => void
-  loop: boolean
-  onLoop: () => void
-  click: boolean
-  onClick: () => void
+  /** The tuning you're working in. */
+  tuning: Tuning
+  onTuning: (id: string) => void
+  onTuner: () => void
   lefty: boolean
-  onDuplicate: () => void
-  onDelete: () => void
   /** While a shape is being edited: the neck, under the sheet. The editor has the keyboard then. */
   neck?: React.ReactNode
 }
 
-export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, canUndo, canRedo, onUndo, onRedo, loop, onLoop, click, onClick, lefty, onDuplicate, onDelete, neck }: ScreenProps) {
+export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tuning, onTuning, onTuner, lefty, neck }: ScreenProps) {
   const key = useMemo(() => songKey(song), [song])
   const picked = chordAt(song, cursor)
   const usual = songTuning(song)
-  // The section it started from: picking a chord somewhere else doesn't move a loop that's playing.
+  // The section it started from: picking a chord somewhere else doesn't move what's playing.
   const [playFrom, setPlayFrom] = useState(cursor.section)
   const from = song.sections.some((x) => x.id === playFrom) ? playFrom : song.sections[0].id
-  const part = useMemo(() => timelineOf(song, from, loop), [song, from, loop])
+  const part = useMemo(() => timelineOf(song, from), [song, from])
   const player = usePlayer({
     part,
     notes: (s) => {
@@ -138,8 +137,6 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
     },
     bar: song.bar,
     bpm: song.tempo,
-    loop,
-    click,
   })
   const play = () => {
     if (!player.playing) setPlayFrom(cursor.section)
@@ -205,7 +202,6 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
     onCursor({ section: section.id, at: -1 })
     edit((s) => addSection(s, section))
   }
-  const tempo = (d: number) => edit((s) => ({ ...s, tempo: Math.max(30, Math.min(240, s.tempo + d)) }), { tag: 'tempo' })
   const capo = (d: number) => edit((s) => ({ ...s, capo: Math.max(0, Math.min(MAX_CAPO, s.capo + d)) }), { tag: 'capo' })
   /** Change every chord at once; the selected one stays in hand, as it is now. */
   const recast = (f: (s: Song) => Song, options?: EditOptions) => {
@@ -225,10 +221,6 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
     else if (k === 'd') twice()
     else if (k === 'r') onReplace()
     else if (k === 's') add(nextSectionName(song))
-    else if (k === 'l') onLoop()
-    else if (k === 'm') onClick()
-    else if (k === '+' || k === '=') tempo(2)
-    else if (k === '-') tempo(-2)
     else if (/^[1-8]$/.test(k)) beats(Number(k))
     else return false
   })
@@ -258,21 +250,13 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
           {song.capo}
           {song.capo > 0 && key && <i> → {pretty(keyLabel({ ...key, pc: mod12(key.pc + song.capo) }))}</i>}
         </Stepper>
-        <span className="pair">
-          <button className="key icon-key" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo ⌘Z">
-            <Icon name="undo" />
-          </button>
-          <button className="key icon-key" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo ⇧⌘Z">
-            <Icon name="redo" />
-          </button>
-        </span>
-        <SongMenu song={song} onCapo={(to) => recast((s) => moveCapo(s, to))} onDuplicate={onDuplicate} onDelete={onDelete} />
+        <TuningSelect tuning={tuning} onTuning={onTuning} />
       </div>
 
       <div className="lcd sheet" ref={sheet}>
         <div className="print-head">
           <h1>{songTitle(song)}</h1>
-          <p>{[key && `Key ${pretty(keyLabel(key))}`, song.capo > 0 && `Capo ${song.capo}`, TIME[song.bar], `${song.tempo} bpm`].filter(Boolean).join(' · ')}</p>
+          <p>{[key && `Key ${pretty(keyLabel(key))}`, song.capo > 0 && `Capo ${song.capo}`].filter(Boolean).join(' · ')}</p>
         </div>
         {usual && usual !== 'standard' && <div className="sheet-tuning mono">{pretty(tuningTag(tuningById(usual)))}</div>}
         {song.sections.map((sec, i) => (
@@ -297,7 +281,6 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
           {SECTION_NAMES.map((n) => (
             <button key={n} className="chip" onClick={() => add(n)}>
               + {n}
-              {n === nextSectionName(song) && <kbd>S</kbd>}
             </button>
           ))}
         </div>
@@ -305,8 +288,8 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
       </div>
       {neck}
 
-      <div className="keys" role="group" aria-label="Selected chord">
-        <span className="group">
+      <div className="keys">
+        <span className="group" role="group" aria-label="Length in beats">
           <span className="lbl">Beats</span>
           <span className="joined">
             {lengthsFor(song.bar).map((n) => (
@@ -316,78 +299,43 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, ca
             ))}
           </span>
         </span>
-        <span className="group">
-          <span className="lbl">Shape</span>
-          <span className="joined">
-            <button className="key icon-key" disabled={!picked} onClick={() => flip(-1)} aria-label="Previous shape" title="Previous shape ↑">
-              <Icon name="up" size={16} />
-            </button>
-            <button className="key icon-key" disabled={!picked} onClick={() => flip(1)} aria-label="Next shape" title="Next shape ↓">
-              <Icon name="down" size={16} />
-            </button>
-          </span>
-        </span>
-        <span className="group">
-          <span className="lbl">Move</span>
-          <span className="joined">
-            <button className="key icon-key" disabled={!picked} onClick={() => nudge(-1)} aria-label="Move left" title="Move left ⌥←">
-              <Icon name="left" size={16} />
-            </button>
-            <button className="key icon-key" disabled={!picked} onClick={() => nudge(1)} aria-label="Move right" title="Move right ⌥→">
-              <Icon name="right" size={16} />
-            </button>
-          </span>
-        </span>
         <span className="gap" />
-        <button className="key" disabled={!picked} onClick={twice}>
-          Duplicate <kbd>D</kbd>
-        </button>
-        <button className="key" disabled={!picked} onClick={remove}>
-          Remove <kbd>⌫</kbd>
-        </button>
-      </div>
-
-      <div className="keys transport">
-        <button className={`key play${player.playing ? ' on' : ''}`} aria-pressed={player.playing} onClick={play} disabled={!player.playing && !allChordsOf(song).length}>
-          {player.playing ? 'Stop' : 'Play'} <kbd>space</kbd>
-        </button>
-        <button className={`key${loop ? ' on' : ''}`} aria-pressed={loop} onClick={onLoop} title="Loop the section you're in">
-          Loop <kbd>L</kbd>
-        </button>
-        <button className={`key${click ? ' on' : ''}`} aria-pressed={click} onClick={onClick}>
-          Click <kbd>M</kbd>
-        </button>
-        <span className="gap" />
-        <Select className="time" value={song.bar} onPick={(v) => edit((s) => setBar(s, Number(v)))} aria-label="Time signature">
-          {Object.entries(TIME).map(([n, t]) => (
-            <option key={n} value={n}>
-              {t}
-            </option>
-          ))}
-        </Select>
-        <Stepper label="Tempo" down="Slower" up="Faster" onDown={() => tempo(-2)} onUp={() => tempo(2)}>
-          {song.tempo}
-        </Stepper>
+        <TunerKey onClick={onTuner} />
       </div>
     </section>
   )
 }
 
-/** Everything about the song as a whole that isn't needed every minute. */
+/** Everything about the song as a whole that isn't needed every minute: beside its name in the list. */
 function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo: (capo: number) => void; onDuplicate: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
     const away = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false)
     }
     window.addEventListener('pointerdown', away)
+    const close = (e: Event) => !menu.current?.contains(e.target as Node) && setOpen(false)
     window.addEventListener('keydown', away)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
     return () => {
       window.removeEventListener('pointerdown', away)
       window.removeEventListener('keydown', away)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
     }
+  }, [open])
+  // The list scrolls and would cut the menu off, so it's placed on the window: under its key, or over it near the bottom.
+  useLayoutEffect(() => {
+    const el = menu.current
+    if (!open || !el || !box.current) return
+    const r = box.current.getBoundingClientRect()
+    el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`
+    const fits = r.bottom + 4 + el.offsetHeight + 8 <= window.innerHeight
+    el.style.top = `${Math.max(8, fits ? r.bottom + 4 : r.top - 4 - el.offsetHeight)}px`
   }, [open])
   const capos = useMemo(() => (open ? capoOptions(song) : []), [open, song])
   const key = songKey(song)
@@ -405,11 +353,11 @@ function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo:
   }
   return (
     <span className="menu-box" ref={box}>
-      <button className={`key icon-key${open ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label="Song menu" onClick={() => setOpen(!open)}>
+      <button className={`more${open ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label="Song menu" onClick={() => setOpen(!open)}>
         <Icon name="more" />
       </button>
       {open && (
-        <div className="menu mod" role="menu">
+        <div className="menu mod" role="menu" ref={menu}>
           <button role="menuitem" className="row" onClick={run(() => void copy())}>
             Copy as text
           </button>

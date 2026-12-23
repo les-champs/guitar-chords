@@ -13,15 +13,13 @@ interface Options<S extends { start: number }> {
   notes: (step: S) => (number | null)[]
   bar: number
   bpm: number
-  loop: boolean
-  click: boolean
 }
 
 /** 6/8 is counted in two: the tempo is the dotted beat, and the clock ticks its three eighths. */
 const ticksPerMinute = (bpm: number, bar: number) => (bar === 6 ? bpm * 3 : bpm)
 
 /**
- * Plays chords in time. Whatever you change while it plays (chords, lengths, tempo, click) is heard
+ * Plays chords in time. Whatever you change while it plays (chords, lengths) is heard
  * from the next beat on, without stopping.
  */
 export function usePlayer<S extends { start: number }>(options: Options<S>) {
@@ -45,28 +43,16 @@ export function usePlayer<S extends { start: number }>(options: Options<S>) {
   const start = () => {
     clock.current?.stop()
     if (!latest.current.part.beats) return
-    // Beats played before this time round (the song can change length while it plays).
-    let from = 0
     const heard = new Map<number, S | 'end' | undefined>()
     clock.current = startClock({
       bpm: ticksPerMinute(latest.current.bpm, latest.current.bar),
-      click: (beat) => {
-        const o = latest.current
-        if (beat - from >= o.part.beats) {
-          if (!o.loop || !o.part.beats) return 0
-          from = beat
-        }
-        const inBar = (beat - from) % o.bar
-        return !o.click ? 0 : inBar === 0 ? 0.3 : o.bar === 6 && inBar !== 3 ? 0.08 : 0.16
-      },
       onTime: (beat, time) => {
         const o = latest.current
-        const at = beat - from
-        if (at >= o.part.beats) {
+        if (beat >= o.part.beats) {
           heard.set(beat, 'end')
           return
         }
-        const step = o.part.steps.find((s) => s.start === at)
+        const step = o.part.steps.find((s) => s.start === beat)
         heard.set(beat, step)
         if (step) strum(o.notes(step), 'down', time)
       },
