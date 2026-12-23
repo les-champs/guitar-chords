@@ -162,6 +162,7 @@ export function generateVoicings(chord: Chord, tuning: Tuning, opts: GenerateOpt
   const { limit = 16, maxFret = 15 } = opts
   const pcs = new Set(chordPcs(chord))
   const need = requiredPcs(chord)
+  const needBits = need.reduce((bits, pc) => bits | (1 << pc), 0)
   const minStrings = chord.quality.tones.length <= 2 ? 2 : Math.min(4, Math.max(3, need.length))
   const found = new Map<string, Voicing>()
   const n = tuning.notes.length
@@ -177,20 +178,25 @@ export function generateVoicings(chord: Chord, tuning: Tuning, opts: GenerateOpt
       return o
     })
     const frets = new Array<number>(n).fill(MUTED)
-    const walk = (s: number, started: boolean) => {
+    // `gaps`: strings skipped so far with a sounding one on both sides; `skipped`: since the last sounding one.
+    // `have`: the notes so far, a bit for each. `top`: a finger is on the last fret of the stretch.
+    const walk = (s: number, started: boolean, gaps: number, skipped: number, have: number, top: boolean) => {
       if (s === n) {
-        consider(frets.slice())
+        // Without a finger on its last fret, a shape has already come up one position lower.
+        if ((top || base === 1) && (have & needBits) === needBits) consider(frets.slice())
         return
       }
       for (const f of options[s]) {
         // The first string that sounds must be the root (or the 5th, as in open G's open strum).
         if (!started && f >= 0 && !bassOk.has(mod12(tuning.notes[s] + f))) continue
         frets[s] = f
-        walk(s + 1, started || f >= 0)
+        if (f < 0) walk(s + 1, started, gaps, started ? skipped + 1 : 0, have, top)
+        // At most one skipped string in the middle.
+        else if (gaps + skipped <= 1) walk(s + 1, true, gaps + skipped, 0, have | (1 << mod12(tuning.notes[s] + f)), top || f === base + 3)
       }
       frets[s] = MUTED
     }
-    walk(0, false)
+    walk(0, false, 0, 0, 0, false)
   }
 
   function consider(frets: number[]) {

@@ -14,10 +14,10 @@ export function MicMeter({ status, error, level, note }: Props) {
     status === 'error'
       ? error
       : status === 'starting'
-        ? 'Starting the mic: allow it if the browser asks, then stay quiet a moment while it listens to the room.'
+        ? 'Starting the mic: stay quiet a moment'
         : status === 'on'
-          ? (note ?? 'Listening.')
-          : 'Mic off.'
+          ? (note ?? 'Listening')
+          : 'Mic off'
   return (
     <div className={`mic-meter ${status}`} role="status">
       <span className="mic-lamp" aria-hidden="true" />

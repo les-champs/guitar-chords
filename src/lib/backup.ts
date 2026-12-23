@@ -1,6 +1,7 @@
 import { dayKey } from './day'
 import { exportAll, importAll } from './db'
 import { readLocal, writeLocal } from './local'
+import { ensureSong, moveNotebookIn } from './songs'
 import { moveCustomsOut } from './userChords'
 
 const LAST_BACKUP = 'last-backup'
@@ -20,8 +21,10 @@ export async function downloadBackup() {
 
 export async function restoreBackup(file: File) {
   await importAll(JSON.parse(await file.text()))
-  // An older backup may still keep builder shapes in the notebook.
+  // An older backup may still keep builder shapes in the notebook, and has a notebook instead of songs.
   await moveCustomsOut(true)
+  await moveNotebookIn()
+  await ensureSong()
 }
 
 export function lastBackup(): number | null {

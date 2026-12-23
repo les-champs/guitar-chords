@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadBackup, formatAgo, isPersisted, lastBackup, requestPersist, restoreBackup } from '../lib/backup'
 import { showToast } from '../lib/toast'
+import { Icon } from './ui'
 
 interface Props {
   lefty: boolean
   onLefty: (on: boolean) => void
+  hear: boolean
+  onHear: (on: boolean) => void
+  onKeys: () => void
   onClose: () => void
 }
 
-/** Settings: left-handed diagrams and backups. */
-export function Settings({ lefty, onLefty, onClose }: Props) {
+/** Settings: chord sound, left-handed diagrams and backups. */
+export function Settings({ lefty, onLefty, hear, onHear, onKeys, onClose }: Props) {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [backedUp, setBackedUp] = useState(lastBackup())
   const file = useRef<HTMLInputElement>(null)
@@ -19,24 +23,31 @@ export function Settings({ lefty, onLefty, onClose }: Props) {
 
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="mod dialog" role="dialog" aria-modal="true" aria-label="Settings" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="mod dialog" role="dialog" aria-modal="true" aria-label="Settings" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), onClose())}>
         <div className="mod-head">
-          <span className="lbl">Settings</span>
-          <button className="key small" onClick={onClose} aria-label="Close" autoFocus>
-            ✕
+          <b>Settings</b>
+          <button className="key icon-key" onClick={onClose} aria-label="Close" autoFocus>
+            <Icon name="close" size={16} />
           </button>
         </div>
 
         <label className="switch">
+          <input type="checkbox" checked={hear} onChange={(e) => onHear(e.target.checked)} />
+          <span>Play chords when clicked</span> <kbd>H</kbd>
+        </label>
+        <label className="switch">
           <input type="checkbox" checked={lefty} onChange={(e) => onLefty(e.target.checked)} />
-          <span>
-            <b>Left-handed diagrams</b>
-          </span>
+          <span>Left-handed diagrams</span>
         </label>
 
         <div className="setting-block">
-          <b>Backup</b>
-          <small className="fine">Last backup: {formatAgo(backedUp)}.</small>
+          <button className="key" onClick={onKeys}>
+            Keyboard shortcuts <kbd>?</kbd>
+          </button>
+        </div>
+
+        <div className="setting-block">
+          <span className="lbl">Last backup: {formatAgo(backedUp)}</span>
           <div className="keys">
             <button
               className="key"
@@ -48,7 +59,7 @@ export function Settings({ lefty, onLefty, onClose }: Props) {
               Download backup
             </button>
             <button className="key" onClick={() => file.current?.click()}>
-              Restore from file…
+              Restore…
             </button>
             <input
               ref={file}
@@ -70,7 +81,7 @@ export function Settings({ lefty, onLefty, onClose }: Props) {
           </div>
           {persisted === false && (
             <button
-              className="key small"
+              className="key"
               onClick={async () => {
                 setPersisted(await requestPersist())
               }}

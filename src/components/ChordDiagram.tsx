@@ -1,5 +1,5 @@
 import type { Chord } from '../lib/theory/chords'
-import { spelledTones } from '../lib/theory/chords'
+import { chordName, spelledTones } from '../lib/theory/chords'
 import { mod12, pretty } from '../lib/theory/notes'
 import type { Tuning } from '../lib/theory/tunings'
 import type { Voicing } from '../lib/theory/voicings'
@@ -17,8 +17,6 @@ interface Props {
   onPluck?: (string: number) => void
   /** Show the interval (1, 3, 5) under each string instead of the note name. */
   intervals?: boolean
-  /** Leave out the note names under the strings and the root rings (for quizzes). */
-  hideNotes?: boolean
   /** Which frets to draw (the builder moves this itself); otherwise it fits the shape. */
   frame?: { start: number; rows: number }
   /** Builder: called with the string and fret clicked (fret 0: above the nut, for open or muted). */
@@ -32,17 +30,17 @@ const Y0 = 62
 const ROW = 46
 
 /** A classic vertical chord chart: strings up and down, the nut at the top, dots with finger numbers. */
-export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals, hideNotes, frame, onCell }: Props) {
+export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, intervals, frame, onCell }: Props) {
   const { frets, fingers, barre } = voicing
   const { start, rows } = frame ?? fretWindow(frets)
   const n = frets.length
   const x = (s: number) => X0 + (lefty ? n - 1 - s : s) * STEP
   const yMid = (f: number) => Y0 + (f - start + 0.5) * ROW
   const bottom = Y0 + rows * ROW
-  const H = compact || hideNotes ? bottom + 10 : bottom + 64
+  const H = compact ? bottom + 10 : bottom + 40
   const tones = spelledTones(chord)
-  const nameOf = (midi: number) => (hideNotes ? undefined : tones.find((t) => t.pc === mod12(midi)))
-  const label = `${hideNotes ? 'Mystery' : chord.rootName + chord.quality.suffix} chord diagram, frets ${frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`
+  const nameOf = (midi: number) => tones.find((t) => t.pc === mod12(midi))
+  const label = `${chordName(chord)} chord diagram, frets ${frets.map((f) => (f < 0 ? 'x' : f)).join(' ')}`
 
   return (
     <svg className={`diagram${compact ? ' compact' : ''}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
@@ -105,13 +103,12 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
 
       {/* Note names under each string, and click targets for plucking */}
       {!compact &&
-        !hideNotes &&
         frets.map((f, s) => {
           const t = f >= 0 ? nameOf(tuning.notes[s] + f) : undefined
           return (
             <g key={`n${s}`}>
               <text className={`dg-note${t?.interval === '1' ? ' root' : ''}`} x={x(s)} y={bottom + 28} textAnchor="middle">
-                {f < 0 ? '×' : t ? pretty(intervals ? t.interval : t.note) : '?'}
+                {f < 0 ? '' : t ? pretty(intervals ? t.interval : t.note) : '?'}
               </text>
               {onPluck && f >= 0 && (
                 <rect
@@ -121,9 +118,7 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
                   y={Y0 - 40}
                   height={bottom - Y0 + 84}
                   onClick={() => onPluck(s)}
-                >
-                  <title>{`Play the ${t ? t.note : ''} on this string`}</title>
-                </rect>
+                />
               )}
             </g>
           )
@@ -131,15 +126,11 @@ export function ChordDiagram({ chord, voicing, tuning, lefty, compact, onPluck, 
 
       {/* Builder: a click target on every fret of every string, and above the nut */}
       {onCell &&
-        frets.map((f, s) => (
+        frets.map((_, s) => (
           <g key={`c${s}`}>
-            <rect className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 - 40} height={38} onClick={() => onCell(s, 0)}>
-              <title>{f === 0 ? 'Open string: click to mute it' : 'Click for an open string'}</title>
-            </rect>
+            <rect className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 - 40} height={38} onClick={() => onCell(s, 0)} />
             {Array.from({ length: rows }, (_, r) => (
-              <rect key={r} className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 + r * ROW} height={ROW} onClick={() => onCell(s, start + r)}>
-                <title>{f === start + r ? 'Click to take this note off' : `Fret ${start + r}`}</title>
-              </rect>
+              <rect key={r} className="dg-cell" x={x(s) - STEP / 2} width={STEP} y={Y0 + r * ROW} height={ROW} onClick={() => onCell(s, start + r)} />
             ))}
           </g>
         ))}

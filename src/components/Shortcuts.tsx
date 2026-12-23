@@ -1,66 +1,92 @@
-const KEYS: [string, string][] = [
-  ['In the library', ''],
-  ['space or P', 'Hear the chord (down-strum)'],
-  ['U', 'Up-strum'],
-  ['A', 'Play the strings one by one'],
-  ['← →', 'Previous / next shape'],
-  ['↑ ↓', 'Previous / next chord in the list'],
-  ['N', 'Show every chord note on the neck'],
-  ['I', 'Intervals (1 3 5) instead of note names'],
-  ['S or F', 'Add the shape to your favorites (or take it out)'],
-  ['B', 'Change this shape in the builder'],
-  ['In the builder', ''],
-  ['space · A', 'Hear the shape · one string at a time'],
-  ['← →', 'Move the diagram down / up the neck'],
-  ['X', 'Clear every string'],
-  ['S · O', 'Save the shape to Chords › Custom · open the chord in Chords'],
-  ['In progressions', ''],
-  ['space', 'Play along (or stop)'],
-  ['← →', 'Change key'],
-  ['↑ ↓', 'Tempo'],
-  ['V · shift V', 'Next / previous version (minor, sevenths …)'],
-  ['[ ]', 'Previous / next progression in the library'],
-  ['F', 'Find: a name, a song, numerals (ii V I) or chords (Am F C G)'],
-  ['S', 'Save the progression, in this key, to your notebook'],
-  ['In the notebook', ''],
-  ['↑ ↓', 'Previous / next entry'],
-  ['← →', 'Change key'],
-  ['W', 'Write your own progression'],
-  ['E', 'Edit your progression’s chords'],
-  ['C · O', 'Copy a library progression to edit · open it where it came from'],
-  ['Anywhere', ''],
-  ['⌘K or /', 'Search chords and commands'],
-  ['T', 'Tuner'],
-  ['?', 'This list'],
+import { Icon } from './ui'
+
+const KEYS: { group: string; keys: [string, string][] }[] = [
+  {
+    group: 'Song',
+    keys: [
+      ['space', 'Play or stop'],
+      ['← →', 'Previous, next chord'],
+      ['↑ ↓', 'Previous, next shape'],
+      ['1–8', 'Length in beats'],
+      ['⌥← ⌥→', 'Move the chord'],
+      ['D  R  ⌫', 'Duplicate, replace, remove'],
+      ['S', 'Add a section'],
+      ['L  M', 'Loop, click'],
+      ['− +', 'Tempo'],
+      ['N', 'New song'],
+    ],
+  },
+  {
+    group: 'Finding a chord',
+    keys: [
+      ['A', 'Type a chord'],
+      ['↵', 'Put it in the song'],
+      ['⇧↑ ⇧↓', 'Previous, next root'],
+      ['⇧← ⇧→', 'Previous, next on the list'],
+      ['E  V', 'All shapes, saved ones'],
+      ['F', 'Favorite'],
+      ['B', 'Edit the shape'],
+    ],
+  },
+  {
+    group: 'Editing a shape',
+    keys: [
+      ['space', 'Hear it'],
+      ['A  U', 'One by one, up-strum'],
+      ['← →', 'Down, up the neck'],
+      ['X', 'Clear'],
+      ['I', 'Intervals'],
+      ['K', 'Keep the notes when retuning'],
+      ['N  S', 'Name it, save it'],
+      ['↵  R', 'Add, replace'],
+      ['esc', 'Done'],
+    ],
+  },
+  {
+    group: 'Anytime',
+    keys: [
+      ['⌘Z  ⇧⌘Z', 'Undo, redo'],
+      ['T', 'Tuner'],
+      ['H', 'Chord sound on click'],
+      [',', 'Settings'],
+      ['?', 'This list'],
+    ],
+  },
+  {
+    group: 'Tuner',
+    keys: [
+      ['1–6', 'One string'],
+      ['0', 'Any string'],
+      ['↑ ↓', 'Tune that string up, down'],
+    ],
+  },
 ]
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="mod dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div className="mod dialog shortcuts" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
         <div className="mod-head">
-          <span className="lbl">Keyboard shortcuts</span>
-          <button className="key small" onClick={onClose} aria-label="Close" autoFocus>
-            ✕
+          <b>Keys</b>
+          <button className="key icon-key" onClick={onClose} aria-label="Close" autoFocus>
+            <Icon name="close" size={16} />
           </button>
         </div>
-        <dl className="shortcut-list">
-          {KEYS.map(([k, d]) =>
-            !d ? (
-              <div key={k} className="shortcut-group lbl">
-                {k}
-              </div>
-            ) : (
-            <div key={k}>
-              <dt>
-                <kbd>{k}</kbd>
-              </dt>
-              <dd>{d}</dd>
-            </div>
-            ),
-          )}
-        </dl>
-        <p className="fine">Click any string on the diagram or the neck to hear that note alone.</p>
+        <div className="shortcut-cols">
+          {KEYS.map(({ group, keys }) => (
+            <dl key={group}>
+              <div className="lbl">{group}</div>
+              {keys.map(([k, what]) => (
+                <div key={k + what}>
+                  <dt>
+                    <kbd>{k}</kbd>
+                  </dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          ))}
+        </div>
       </div>
     </div>
   )

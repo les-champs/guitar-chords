@@ -1,242 +1,290 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BuilderList, BuilderScreen, BuilderSide } from './components/Builder'
-import { buildInfo, EMPTY_SHAPE, MAX_START, refret, ROWS, shapeFrom } from './lib/builder'
-import { ChordScreen } from './components/ChordScreen'
-import { CommandPalette, type Action } from './components/CommandPalette'
-import { Library } from './components/Library'
-import { NotebookList, NotebookScreen, NotebookSide } from './components/Notebook'
-import { ProgressionList, ProgressionScreen, ProgressionSide } from './components/Progressions'
+import { ChordPanel } from './components/ChordPanel'
 import { Settings as SettingsDialog } from './components/Settings'
+import { Neck, ShapeEditor } from './components/ShapeEditor'
 import { Shortcuts } from './components/Shortcuts'
-import { Side } from './components/Side'
+import { SongList, SongScreen } from './components/SongView'
 import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
-import { backupReminder, downloadBackup } from './lib/backup'
-import { addSaved, writeNew, findProg, removeSaved, restoreSaved, savedTitle, useNotebook } from './lib/notebook'
-import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
-import type { Shelved } from './lib/db'
-import { showToast } from './lib/toast'
-import { listOrder, type LibraryMode } from './lib/display'
-import { COMMON_KEYS, COMMON_MINOR_KEYS, keyName, numeralsText, progressionById, PROGRESSIONS } from './lib/theory/progressions'
 import { pick, strum } from './lib/audio/synth'
-import { chordFromId, chordId, chordLongName, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
-import { allChords, usefulChords, voicingsFor } from './lib/theory/library'
-import { STANDARD, TUNINGS, tuningById, tuningLabel } from './lib/theory/tunings'
-import { formatFrets, voicingNotes } from './lib/theory/voicings'
+import { backupReminder } from './lib/backup'
+import { buildInfo, EMPTY_SHAPE, MAX_START, refret, ROWS, shapeFrom } from './lib/builder'
+import type { Shelved, Song, SongChord } from './lib/db'
+import { fretWindow } from './lib/display'
+import { shapeGroups, stepRoot, stepShape, warmUp, withHand, type FinderMode, type FoundShape } from './lib/finder'
+import { asSongChord, hear, setHearing, shapesFor, type Hand } from './lib/hand'
+import { readPlace, START, type Place } from './lib/place'
+import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
+import { changeChord, chordAt, fixCursor, insertChords, isEmpty, songKey, songTitle, songTuning, type Cursor } from './lib/song'
+import { addSong, deleteSong, duplicateSong, editSong, redoSong, restoreSong, undoSong, useHistory, useSongs, type EditOptions } from './lib/songs'
+import { chordFromId, chordId, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
+import { spellIn, type Key } from './lib/theory/key'
+import { pretty } from './lib/theory/notes'
+import { STANDARD, tuningById } from './lib/theory/tunings'
+import { formatFrets, parseFrets, voicingNotes } from './lib/theory/voicings'
+import { showToast } from './lib/toast'
+import { typingIn, useKeys } from './lib/useKeys'
 import { useStoredState } from './lib/useStoredState'
 import { addChordType, removeChordType, restoreChordType, useUserChords } from './lib/userChords'
-import { fretWindow } from './lib/display'
-
-/** Where you were: reopening the page puts you straight back here. */
-type View = 'library' | 'build' | 'songs' | 'notebook'
-
-interface Place {
-  view: View
-  chord: string
-  shape: number
-  mode: LibraryMode
-  /** Progressions: which one ("pop", or a variation "pop~walk"), in which key (null: a common key), with which capo (null: easiest). */
-  prog: string
-  progKey: number | null
-  capo: number | null
-  /** Notebook: the entry you're looking at. */
-  saved: number | null
-  /** Builder: the shape on the diagram ("x32010"), and the first fret the diagram shows. */
-  build: string
-  buildAt: number
-}
 
 interface Settings {
   lefty: boolean
-  /** Show every place on the neck where the chord's notes are. */
-  neck: boolean
   /** Show 1 3 5 under the strings instead of note names. */
   intervals: boolean
+  /** The tuning you're working in: the shapes, the editor and the tuner use it. */
   tuning: string
-  /** Builder: retuning keeps the shape's frets (new chord) or its notes (new frets). */
+  /** Editing a shape: retuning keeps the shape's frets (new chord) or its notes (new frets). */
   buildKeep: 'frets' | 'notes'
+  loop: boolean
+  click: boolean
+  /** Picking a chord plays it. */
+  hear: boolean
 }
 
-const START: Place = { view: 'songs', chord: chordId(makeChord(4, 'm')), shape: 0, mode: 'useful', prog: 'three', progKey: null, capo: null, saved: null, build: EMPTY_SHAPE, buildAt: 1 }
-const DEFAULTS: Settings = { lefty: false, neck: false, intervals: false, tuning: 'standard', buildKeep: 'frets' }
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'library', label: 'Chords' },
-  { id: 'build', label: 'Build' },
-  { id: 'songs', label: 'Progressions' },
-  { id: 'notebook', label: 'Notebook' },
-]
-
-const typing = (e: KeyboardEvent) => {
-  const t = e.target as HTMLElement | null
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
-}
+const DEFAULTS: Settings = { lefty: false, intervals: false, tuning: 'standard', buildKeep: 'frets', loop: false, click: false, hear: true }
 
 export default function App() {
+  const songs = useSongs()
+  if (!songs?.length) return null
+  return <Studio songs={songs} />
+}
+
+function Studio({ songs }: { songs: Song[] }) {
   const [storedPlace, setPlace] = useStoredState<Place>('place', START)
-  const place = { ...START, ...storedPlace }
-  // Today and Stats were removed: a saved place on one of them opens Progressions.
-  if (!VIEWS.some((v) => v.id === place.view)) place.view = START.view
+  const place = readPlace(storedPlace)
+  const update = (p: Partial<Place>) => setPlace((was) => ({ ...readPlace(was), ...p }))
   const [storedSettings, setSettings] = useStoredState<Settings>('settings', DEFAULTS)
   const settings = { ...DEFAULTS, ...storedSettings }
-  const [palette, setPalette] = useState(false)
-  const [help, setHelp] = useState(false)
-  const [showSettings, setShowSettings] = useState(false)
-  const [tuner, setTuner] = useState(false)
-  const notebook = useNotebook()
-  const savedItem = notebook?.find((s) => s.id === place.saved) ?? notebook?.[0]
+  const set = (s: Partial<Settings>) => setSettings((was) => ({ ...DEFAULTS, ...was, ...s }))
+  useEffect(() => setHearing(settings.hear), [settings.hear])
+  const toggleHear = () => {
+    set({ hear: !settings.hear })
+    showToast(settings.hear ? 'Chord sound off.' : 'Chord sound on.')
+  }
+  const [dialog, setDialog] = useState<'keys' | 'settings' | 'tuner' | null>(null)
   const shelf = useShelf()
-  const { types: chordTypes, version: userVersion } = useUserChords(notebook, shelf)
-  const view = place.view
-  const prog = progressionById(place.prog) ?? PROGRESSIONS[0]
-  const progKey = place.progKey ?? (prog.minor ? COMMON_MINOR_KEYS[0] : COMMON_KEYS[0])
+  const { types: chordTypes, version: userVersion } = useUserChords(shelf)
+  const { edit: editing, mode } = place
+  const { lefty } = settings
+  const tuning = useMemo(() => tuningById(settings.tuning) ?? STANDARD, [settings.tuning])
 
-  const chord: Chord = chordFromId(place.chord) ?? chordFromId(START.chord)!
-  const tuning = tuningById(settings.tuning) ?? STANDARD
-  const useful = useMemo(() => usefulChords(), [])
-  const all = useMemo(() => allChords(), [userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Keep the name as the library writes it (Bb, G#m), not just the pitch.
-  const named = useful.find((c) => c.id === chordId(chord))?.chord ?? chord
-  const voicings = useMemo(() => voicingsFor(chord, tuning), [place.chord, chord.quality.id, tuning, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
-  const shape = Math.min(place.shape, Math.max(0, voicings.length - 1))
-  const voicing = voicings[shape]
-
-  const update = (p: Partial<Place>) => setPlace({ ...place, ...p })
-  const set = (s: Partial<Settings>) => setSettings({ ...settings, ...s })
-  const goChord = (id: string) => update({ chord: id, shape: 0 })
-  const goShape = (i: number) => update({ shape: Math.max(0, Math.min(voicings.length - 1, i)) })
-  /** Open a progression. Keeps the key while you browse (when both are major, or both minor) unless a key is given. */
-  const goProg = (id: string, key?: number) => {
-    const next = progressionById(id)
-    if (!next) return
-    const keep = place.progKey != null && !!next.minor === !!prog.minor
-    update({ view: 'songs', prog: id, progKey: key ?? (keep ? place.progKey : null), capo: null })
+  // ── The song ──
+  const song = useMemo(() => songs.find((s) => s.id === place.song) ?? songs[0], [songs, place.song])
+  const cursor = fixCursor(song, place)
+  // The browser tab, and the name a printed song is saved under.
+  useEffect(() => {
+    document.title = songTitle(song)
+  }, [song])
+  const key = useMemo(() => songKey(song), [song])
+  const { canUndo, canRedo } = useHistory(song.id)
+  const setCursor = (c: Cursor) => update({ song: song.id!, section: c.section, at: c.at })
+  const edit = (f: (s: Song) => Song, options: EditOptions = {}) => void editSong(song.id!, f, { cursor, ...options })
+  const setKey = (k: Key | undefined) => edit((s) => ({ ...s, key: k }))
+  const openSong = (s: Song) => {
+    closeEditor()
+    const first = s.sections[0]
+    update({ song: s.id!, section: first.id, at: first.chords.length - 1 })
+    // A song in another tuning brings its tuning along.
+    const t = songTuning(s)
+    if (t && t !== settings.tuning) {
+      set({ tuning: t })
+      update({ frets: null })
+    }
+  }
+  const newSong = async () => {
+    // A blank one is as good as new.
+    const blank = songs.find((s) => isEmpty(s) && !s.title && !s.note && s.sections.length === 1 && !s.sections[0].lyrics)
+    const id = blank?.id ?? (await addSong())
+    closeEditor()
+    update({ song: id, section: null, at: -1 })
+  }
+  const removeSong = async () => {
+    const i = songs.indexOf(song)
+    const next = songs[i + 1] ?? songs[i - 1]
+    if (next) openSong(next)
+    const gone = await deleteSong(song.id!)
+    if (gone) showToast(`Deleted ${songTitle(gone)}.`, { label: 'Undo', run: () => void restoreSong(gone).then(() => openSong(gone)) })
+  }
+  const undo = async (back: boolean) => {
+    const c = await (back ? undoSong : redoSong)(song.id!, cursor)
+    if (c) setCursor(c)
+  }
+  /**
+   * Put chords in after the selected one, and select the last of them. The place is where the last
+   * press left it (insertChords puts right one that's gone), not where the song on screen has got to:
+   * quick presses go in one after another.
+   */
+  const addChords = (chords: SongChord[]) => {
+    if (!chords.length) return
+    const at: Cursor = place.section && place.song === song.id ? { section: place.section, at: place.at } : cursor
+    setCursor({ section: at.section, at: at.at + chords.length })
+    edit((s) => insertChords(s, at, chords), { cursor: at })
+    const [first] = chords
+    hear(first.frets, tuningById(first.tuning) ?? STANDARD, song.capo)
   }
 
-  const goSaved = (id: number | null) => update({ view: 'notebook', saved: id })
+  // ── The chord in hand ──
+  const chord: Chord = useMemo(() => spellIn(chordFromId(place.chord) ?? makeChord(7, 'maj'), key), [place.chord, key, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hand: Hand | null = useMemo(() => {
+    let frets: number[] | undefined
+    try {
+      if (place.frets) frets = parseFrets(place.frets)
+    } catch {
+      // Not a shape: its usual one.
+    }
+    frets ??= shapesFor(chord, tuning, song, shelf)[0]?.frets
+    return frets ? { chord, frets, tuning } : null
+  }, [chord, place.frets, tuning, song, shelf])
+  const take = (c: Chord, frets?: number[] | null, t = tuning) => {
+    if (t.id !== tuning.id) set({ tuning: t.id })
+    update({ chord: chordId(c), frets: frets ? formatFrets(frets) : null })
+  }
+  const setTuning = (id: string) => {
+    if (id === tuning.id) return
+    set({ tuning: id })
+    update({ frets: null })
+  }
+  /** Tuning up to look for chords: every chord on the root you're on, the ones this tuning is good for first. */
+  const pickTuning = (id: string) => {
+    if (id === tuning.id) return
+    setTuning(id)
+    if (id !== 'standard') update({ mode: 'root' })
+  }
+  const takeFrom = (c: SongChord) => {
+    const known = chordFromId(c.chord)
+    if (known) take(known, c.frets, tuningById(c.tuning) ?? STANDARD)
+  }
+  const pickUp = (c: Chord, frets?: number[] | null, t = tuning) => {
+    take(c, frets, t)
+    const f = frets ?? shapesFor(c, t, song, shelf)[0]?.frets
+    if (f) hear(f, t, song.capo)
+  }
 
-  // ── Builder ──
+  const picked = chordAt(song, cursor)
+
+  // ── Favorites and custom shapes ──
+  const favorite = hand ? findShape(shelf, 'fav', chordId(hand.chord), hand.frets, hand.tuning.id) : undefined
+  const removeShelved = async (s: Shelved) => {
+    const gone = await removeShape(s.id!)
+    if (gone) showToast(`Removed ${shelfTitle(gone)}.`, { label: 'Undo', run: () => void restoreShape(gone) })
+  }
+  const toggleFav = () => {
+    if (!hand) return
+    if (favorite) void removeShelved(favorite)
+    else void addShape({ kind: 'fav', chord: chordId(hand.chord), frets: hand.frets, tuning: hand.tuning.id, title: chordName(hand.chord) })
+  }
+
+  // ── Finding a chord ──
+  const listKey: Key = key ?? { pc: 0, minor: false }
+  const setMode = (m: FinderMode) => update({ mode: m })
+  // In the order they're in when you get to them: using or saving a shape doesn't move it under your hand.
+  const listing = mode === 'saved' ? shelf : mode === 'root' ? chord.root : chordId(chord)
+  const listTuning = mode === 'saved' ? '' : tuning.id
+  const shelfReady = !!shelf
+  const found = useMemo(
+    () => (editing ? [] : shapeGroups(mode, { chord, tuning, key: listKey, song, shelf })),
+    [editing, mode, listing, listTuning, listKey.pc, listKey.minor, song.id, shelfReady, chordTypes], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const groups = withHand(found, mode, hand)
+  useEffect(() => (editing ? undefined : warmUp(tuning, chord.root)), [editing, tuning]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** One chord's shapes. */
+  const pickChord = (c: Chord) => {
+    pickUp(c)
+    setMode('chord')
+  }
+  const pickRoot = (c: Chord) => {
+    pickUp(c)
+    setMode('root')
+  }
+  const pickShape = (s: FoundShape) => pickUp(s.chord, s.voicing.frets, s.tuning)
+  const step = (dir: 1 | -1) => {
+    const next = stepShape(groups, hand, dir)
+    if (next) pickShape(next)
+  }
+
+  // ── Editing a shape ──
   const buildFrets = shapeFrom(place.build, tuning.notes.length)
-  // Which of the names for the notes you picked; back to the first whenever the shape changes.
+  // Which of the names for the notes you picked. Until you do: the name it came with, if that's one of
+  // them (Am7 and C6 are the same notes), else the likeliest.
   const [pickState, setPickState] = useState({ shape: '', pick: 0 })
-  const buildPick = pickState.shape === place.build ? pickState.pick : 0
-  const build = useMemo(() => buildInfo(buildFrets, tuning, buildPick), [place.build, tuning, buildPick, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const named = pickState.shape === place.build
+  const [build, buildPick] = useMemo(() => {
+    const first = buildInfo(buildFrets, tuning, named ? pickState.pick : 0)
+    const came = named ? -1 : first.ident.readings.findIndex((r) => chordId(r.chord) === place.chord)
+    return came > 0 ? [buildInfo(buildFrets, tuning, came), came] : [first, named ? pickState.pick : 0]
+  }, [place.build, place.chord, tuning, named, pickState.pick, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   const setBuild = (frets: number[]) => {
     // Bring the diagram to the notes when one lands outside it (typed, or clicked on the neck).
     const fretted = frets.filter((f) => f > 0)
     const inView = fretted.every((f) => f >= place.buildAt && f < place.buildAt + ROWS)
-    const at = inView ? place.buildAt : Math.min(MAX_START, fretWindow(frets).start)
-    update({ build: formatFrets(frets), buildAt: at })
+    update({ build: formatFrets(frets), buildAt: inView ? place.buildAt : Math.min(MAX_START, fretWindow(frets).start) })
   }
-  const buildChordId = build.reading ? chordId(build.reading.chord) : ''
-  // Shapes saved in the builder go to Chords › Custom.
-  const savedBuild = build.reading ? findShape(shelf, 'custom', buildChordId, buildFrets, tuning.id) : undefined
-  const saveBuild = async () => {
+  const buildSounds = buildFrets.some((f) => f >= 0)
+  const buildId = build.reading ? chordId(build.reading.chord) : ''
+  const savedBuild = build.reading ? findShape(shelf, 'custom', buildId, buildFrets, tuning.id) : undefined
+  const saveBuild = () => {
     if (!build.reading) return
-    if (savedBuild?.id) {
-      const gone = await removeShape(savedBuild.id)
-      if (gone) showToast(`Removed ${shelfTitle(gone)} from your custom shapes.`, { label: 'Undo', run: () => void restoreShape(gone) })
-      return
+    if (savedBuild) void removeShelved(savedBuild)
+    else void addShape({ kind: 'custom', chord: buildId, frets: buildFrets, tuning: tuning.id, title: build.name })
+  }
+  /** The chord in hand, as the song would keep it: tells one hand from another. */
+  const handShape = hand ? `${chordId(hand.chord)} ${formatFrets(hand.frets)} ${tuning.id}` : ''
+  const openEditor = () => {
+    // A shape you were still working on, from this same chord: carry on.
+    if (place.left != null && place.left === handShape) return update({ edit: true, left: null })
+    const frets = hand?.frets
+    setPickState({ shape: '', pick: 0 })
+    update({ edit: true, left: null, build: frets ? formatFrets(frets) : EMPTY_SHAPE, buildAt: frets ? Math.min(MAX_START, fretWindow(frets).start) : 1 })
+  }
+  /** Back to finding chords, with the shape you made in hand. */
+  const closeEditor = () => {
+    if (!editing) return
+    const changed = named || place.build !== (hand ? formatFrets(hand.frets) : EMPTY_SHAPE)
+    if (changed && build.reading) take(build.reading.chord, buildFrets)
+    update({ edit: false, left: changed && buildSounds && !build.reading ? handShape : null })
+  }
+  const retuneBuild = (id: string) => {
+    const next = tuningById(id)
+    if (!next) return
+    if (settings.buildKeep === 'notes') {
+      const frets = refret(buildFrets, tuning, next)
+      const lost = buildFrets.filter((f) => f >= 0).length - frets.filter((f) => f >= 0).length
+      setBuild(frets)
+      if (lost) showToast(`${lost} string${lost === 1 ? '' : 's'} out of reach: muted.`)
     }
-    const name = chordName(build.reading.chord)
-    const item = { kind: 'custom' as const, chord: buildChordId, frets: buildFrets, tuning: tuning.id, title: name }
-    await addShape(item)
-    showToast(`Saved ${name} to Chords › Custom.`, { label: 'Open', run: () => openShelved(item) })
-  }
-  /** Open a favorite or custom shape in Chords, in its tuning, with its list showing. */
-  const openShelved = (s: Pick<Shelved, 'kind' | 'chord' | 'frets' | 'tuning'>) => {
-    const c = chordFromId(s.chord)
-    if (!c) return
-    const t = tuningById(s.tuning) ?? STANDARD
-    const i = voicingsFor(c, t).findIndex((v) => v.frets.join() === s.frets.join())
-    if (t.id !== settings.tuning) set({ tuning: t.id })
-    update({ view: 'library', mode: s.kind === 'fav' ? 'favs' : 'custom', chord: s.chord, shape: Math.max(0, i) })
-  }
-  const removeShelved = async (s: Shelved) => {
-    const gone = await removeShape(s.id!)
-    if (gone) showToast(`Removed ${shelfTitle(gone)} from your ${gone.kind === 'fav' ? 'favorites' : 'custom shapes'}.`, { label: 'Undo', run: () => void restoreShape(gone) })
-  }
-  // Favorite: the chord shape on screen, in this tuning.
-  const favChord = voicing ? findShape(shelf, 'fav', chordId(chord), voicing.frets, tuning.id) : undefined
-  const toggleFav = async () => {
-    if (!voicing) return
-    if (favChord?.id) return removeShelved(favChord)
-    const name = chordName(named)
-    await addShape({ kind: 'fav', chord: chordId(chord), frets: voicing.frets, tuning: tuning.id, title: name })
-    showToast(`Added ${name} to your favorites.`, { label: 'Show', run: () => update({ mode: 'favs' }) })
-  }
-  /** Open a chord in Chords at this shape, if it's listed there. */
-  const openShape = (id: string, frets: number[]) => {
-    const c = chordFromId(id)
-    if (!c) return
-    const i = voicingsFor(c, tuning).findIndex((v) => v.frets.join() === frets.join())
-    update({ view: 'library', chord: id, shape: Math.max(0, i) })
-    if (i < 0) showToast("That shape isn't in Chords yet: Save it in the builder to add it.")
-  }
-  const toBuilder = () => {
-    if (!voicing) return
-    update({ view: 'build', build: formatFrets(voicing.frets), buildAt: Math.min(MAX_START, fretWindow(voicing.frets).start) })
+    setTuning(id)
   }
 
-  // Save the progression on screen, in its key, to the notebook (or take it back out).
-  const savedProg = findProg(notebook, prog.id, progKey)
-  const toggleSave = async () => {
-    if (savedProg?.id) {
-      const gone = await removeSaved(savedProg.id)
-      if (gone) showToast(`Removed ${savedTitle(gone)} from your notebook.`, { label: 'Undo', run: () => void restoreSaved(gone) })
-      return
-    }
-    const id = await addSaved({ kind: 'prog', prog: prog.id, key: progKey, capo: place.capo })
-    showToast(`Saved ${prog.name} to your notebook.`, { label: 'Open', run: () => goSaved(id) })
+  // ── What ↵ puts in, and R swaps in: the shape being edited, or the chord in hand ──
+  const next: SongChord | null = editing ? (buildSounds ? { chord: buildId, name: build.name, frets: buildFrets, tuning: tuning.id, beats: song.bar } : null) : hand && asSongChord(hand, song.bar)
+  const differs = !!picked && !!next && (picked.chord !== next.chord || picked.name !== next.name || picked.tuning !== next.tuning || picked.frets.join() !== next.frets.join())
+  const replace = () => {
+    if (!next || !differs) return
+    const { chord, name, frets, tuning: t } = next
+    edit((s) => changeChord(s, cursor, { chord, name, frets, tuning: t }))
+    hear(frets, tuning, song.capo)
   }
 
-  const doStrum = (how: 'down' | 'up' | 'arp') => {
-    if (voicing) strum(voicingNotes(voicing.frets, tuning), how)
-  }
-  const pluckString = (s: number, fret?: number) => {
-    const f = fret ?? voicing?.frets[s] ?? 0
-    if (f >= 0) pick(tuning.notes[s] + f, s)
-  }
-
-  const stepChord = (dir: 1 | -1) => {
-    if (place.mode === 'favs' || place.mode === 'custom') {
-      // Step through the kept shapes themselves.
-      const items = (shelf ?? []).filter((s) => s.kind === (place.mode === 'favs' ? 'fav' : 'custom'))
-      if (!items.length) return
-      const i = items.findIndex((s) => s.chord === chordId(chord) && s.tuning === tuning.id && s.frets.join() === voicing?.frets.join())
-      openShelved(items[i < 0 ? (dir === 1 ? 0 : items.length - 1) : (i + dir + items.length) % items.length])
-      return
-    }
-    const order = listOrder(place.mode, useful, chord)
-    const i = order.indexOf(chordId(chord))
-    const next = order[(i + dir + order.length) % order.length]
-    if (next) goChord(next)
-  }
-
+  // ── Keys that work everywhere ──
+  useKeys((k, e) => {
+    if (k === '?') setDialog('keys')
+    else if (k === 't') setDialog('tuner')
+    else if (k === ',') setDialog('settings')
+    else if (k === 'h') toggleHear()
+    else if (editing) return false
+    else if (k === 'v') setMode(mode === 'saved' ? 'root' : 'saved')
+    else if (k === 'e') setMode(mode === 'chord' ? 'root' : 'chord')
+    else if (e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) pickRoot(stepRoot(listKey, chord, k === 'ArrowDown' ? 1 : -1))
+    else if (e.shiftKey && (k === 'ArrowRight' || k === 'ArrowLeft')) step(k === 'ArrowRight' ? 1 : -1)
+    else return false
+  })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setPalette((p) => !p)
-        return
-      }
-      if (palette || showSettings || tuner || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return
-      const k = e.key
-      if (k === '/') setPalette(true)
-      else if (k === '?') setHelp((h) => !h)
-      else if (k === 'Escape' && help) setHelp(false)
-      else if (k === 't') setTuner(true)
-      else if (view !== 'library') return
-      else if (k === 's' || k === 'f') void toggleFav()
-      else if (k === 'b') toBuilder()
-      else if (k === ' ' || k === 'p') doStrum('down')
-      else if (k === 'u') doStrum('up')
-      else if (k === 'a') doStrum('arp')
-      else if (k === 'ArrowRight') goShape(shape + 1)
-      else if (k === 'ArrowLeft') goShape(shape - 1)
-      else if (k === 'ArrowDown') stepChord(1)
-      else if (k === 'ArrowUp') stepChord(-1)
-      else if (k === 'n') set({ neck: !settings.neck })
-      else if (k === 'i') set({ intervals: !settings.intervals })
+      const k = e.key.toLowerCase()
+      if (k === 'escape' && dialog === 'keys') setDialog(null)
+      if (!(e.metaKey || e.ctrlKey)) return
+      // In a field, ⌘Z undoes the typing, as anywhere else.
+      if (k === 'z' && !typingIn(e.target) && !dialog) void undo(!e.shiftKey)
       else return
       e.preventDefault()
     }
@@ -244,226 +292,123 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const go = (v: View) => update({ view: v })
-  const actions: Action[] = [
-    ...VIEWS.filter((v) => v.id !== view).map((v) => ({ id: `view-${v.id}`, title: `Go to ${v.label}`, words: v.id === 'songs' ? 'progressions library play along run' : v.id === 'notebook' ? 'saved mine songwriting list' : v.id === 'build' ? 'builder make name identify what chord is this shape' : 'chords library', run: () => go(v.id) })),
-    { id: 'hear', title: 'Hear the chord', keys: 'space', words: 'play strum sound', run: () => doStrum('down') },
-    { id: 'useful', title: 'List the most useful chords', words: 'library beginner', run: () => update({ mode: 'useful' }) },
-    { id: 'all', title: 'List every chord by root', words: 'library all', run: () => update({ mode: 'all' }) },
-    { id: 'favs', title: 'List my favorite chord shapes', words: 'library favourites favorites starred hearts', run: () => update({ view: 'library', mode: 'favs' }) },
-    { id: 'customs', title: 'List my custom chord shapes', words: 'library custom mine builder made own', run: () => update({ view: 'library', mode: 'custom' }) },
-    ...(view === 'library' && voicing ? [{ id: 'fav-chord', title: favChord ? 'Remove this shape from my favorites' : 'Add this shape to my favorites', keys: 'S', words: 'favourite favorite heart love keep save', run: () => void toggleFav() }] : []),
-    { id: 'neck', title: settings.neck ? 'Hide the other chord notes on the neck' : 'Show every chord note on the neck', keys: 'N', words: 'fretboard', run: () => set({ neck: !settings.neck }) },
-    { id: 'intervals', title: settings.intervals ? 'Show note names under the strings' : 'Show intervals (1 3 5) under the strings', keys: 'I', words: 'theory degrees', run: () => set({ intervals: !settings.intervals }) },
-    { id: 'lefty', title: settings.lefty ? 'Draw diagrams right-handed' : 'Mirror diagrams for a left-handed guitar', words: 'left hand lefty flip', run: () => set({ lefty: !settings.lefty }) },
-    ...TUNINGS.filter((t) => t.id !== tuning.id).map((t) => ({ id: `tuning-${t.id}`, title: `Tuning: ${t.name}`, words: tuningLabel(t.notes), run: () => set({ tuning: t.id }) })),
-    ...(view === 'library' && voicing ? [{ id: 'to-builder', title: 'Change this shape in the builder', keys: 'B', words: 'build edit make new chord', run: toBuilder }] : []),
-    ...(view === 'songs' ? [{ id: 'save-prog', title: savedProg ? 'Remove this progression from my notebook' : 'Save this progression (in this key) to my notebook', keys: 'S', words: 'notebook keep favourite songwriting', run: () => void toggleSave() }] : []),
-    { id: 'write', title: 'Write my own progression', words: 'notebook new songwriting chords type', run: () => void writeNew(goSaved) },
-    ...(notebook ?? []).map((n) => ({ id: `saved-${n.id}`, title: `Notebook: ${savedTitle(n)}`, words: 'notebook saved mine ' + (n.note ?? ''), run: () => goSaved(n.id!) })),
-    ...PROGRESSIONS.map((p) => ({ id: `prog-${p.id}`, title: `Progression: ${p.name}`, words: [p.numerals.join(' '), ...(p.entry.aka ?? [])].join(' '), run: () => goProg(p.id) })),
-    { id: 'tuner', title: 'Tuner', keys: 'T', words: 'tune strings pitch mic', run: () => setTuner(true) },
-    { id: 'settings', title: 'Settings', words: 'backup left handed', run: () => setShowSettings(true) },
-    { id: 'backup', title: 'Download a backup', words: 'export save', run: () => void downloadBackup() },
-    { id: 'keys', title: 'Keyboard shortcuts', keys: '?', words: 'help', run: () => setHelp(true) },
-  ]
-
-  const status =
-    view === 'build'
-      ? `${build.reading ? chordLongName(build.reading.chord) : build.ident.pcs.length >= 2 ? 'unknown chord' : 'build'} · ${formatFrets(buildFrets)}`
-      : view === 'library'
-        ? `${chordLongName(named)} · shape ${shape + 1} of ${voicings.length} · ${tuning.name.toLowerCase()} tuning`
-        : view === 'songs'
-          ? `${prog.name.toLowerCase()} in ${keyName(progKey, prog.minor)} · ${numeralsText(prog, ' ')}`
-          : savedItem
-            ? savedTitle(savedItem).toLowerCase()
-            : 'notebook'
-  const hints =
-    view === 'library'
-      ? '←→ shape · ↑↓ chord · U up-strum · ⌘K search · ? keys'
-      : view === 'build'
-        ? 'A one by one · ←→ frets · I 1 3 5 · ⌘K search · ? keys'
-        : view === 'songs'
-          ? '←→ key · ↑↓ tempo · V version · [ ] next · F find · ? keys'
-          : '←→ key · ↑↓ entry · ⌘K search · ? keys'
-  const made = [...(notebook ?? []), ...(shelf ?? []), ...chordTypes].map((x) => x.createdAt)
+  const made = [...songs.filter((s) => !isEmpty(s)), ...(shelf ?? []), ...chordTypes].map((x) => x.createdAt)
   const overdue = backupReminder(made.length ? Math.min(...made) : undefined)
 
   return (
     <div className="app">
-      <section className="mod left" aria-label="Navigation">
-        <div className="mod-head">
-          <span className="brand">Fret</span>
-          <button className="key small tuner-key" onClick={() => setTuner(true)} title="Tuner (T)">
-            Tune
-          </button>
-          <button className="key small gear" onClick={() => setShowSettings(true)} aria-label={overdue ? 'Settings (backup due)' : 'Settings'}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-.1-1.2 2-1.6-2-3.4-2.4 1a8 8 0 0 0-2-1.2L15 3h-4l-.4 2.6a8 8 0 0 0-2 1.2l-2.5-1-2 3.4 2 1.6a8 8 0 0 0 0 2.4l-2 1.6 2 3.4 2.5-1a8 8 0 0 0 2 1.2L11 21h4l.4-2.6a8 8 0 0 0 2-1.2l2.5 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-            </svg>
-            {overdue && <span className="dot" />}
-          </button>
-        </div>
-        <div className="seg views" role="tablist" aria-label="View">
-          {VIEWS.map((v) => (
-            <button key={v.id} role="tab" aria-selected={view === v.id} onClick={() => go(v.id)}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-        {view === 'build' ? (
-          <BuilderList
-            frets={buildFrets}
-            onFrets={setBuild}
-            types={chordTypes}
-            saved={notebook}
-            shelf={shelf}
-            onOpenType={(id) => update({ view: 'library', mode: 'all', chord: `0:${id}`, shape: 0 })}
-            onRemoveType={async (t) => {
-              const gone = await removeChordType(t.id)
-              if (gone) showToast(`Removed ${t.suffix} from your chords.`, { label: 'Undo', run: () => void restoreChordType(gone) })
-            }}
-          />
-        ) : view === 'library' ? (
-          <Library
-            mode={place.mode}
-            onMode={(mode) => update({ mode })}
-            useful={useful}
-            current={named}
-            onPick={goChord}
-            frets={voicing?.frets}
-            tuning={tuning.id}
-            shelf={shelf}
-            types={chordTypes}
-            onOpenShape={openShelved}
-            onRemoveShape={(s) => void removeShelved(s)}
-          />
-        ) : view === 'songs' ? (
-          <>
-            <ProgressionList current={prog} onPick={goProg} />
-          </>
-        ) : (
-          <NotebookList items={notebook} current={savedItem} onPick={goSaved} />
-        )}
+      <section className="mod left" aria-label="Songs">
+        <SongList
+          songs={songs}
+          current={song}
+          onPick={(id) => openSong(songs.find((s) => s.id === id)!)}
+          onNew={() => void newSong()}
+          onSettings={() => setDialog('settings')}
+          overdue={overdue}
+          editing={editing}
+        />
       </section>
 
-      {view === 'library' && (
-        <ChordScreen
-          chord={named}
-          voicings={voicings}
-          shape={shape}
-          onShape={goShape}
-          tuning={tuning}
-          lefty={settings.lefty}
-          neck={settings.neck}
-          intervals={settings.intervals}
-          onToggleNeck={() => set({ neck: !settings.neck })}
-          onToggleIntervals={() => set({ intervals: !settings.intervals })}
-          fav={!!favChord}
-          onFav={() => void toggleFav()}
-          onStrum={doStrum}
-          onPluck={pluckString}
-          onBuild={toBuilder}
-        />
-      )}
-      {view === 'build' && (
-        <BuilderScreen
+      <SongScreen
+        song={song}
+        cursor={cursor}
+        onCursor={setCursor}
+        edit={edit}
+        // While you edit a shape, clicking in the song only says where it goes.
+        onTake={(c) => !editing && takeFrom(c)}
+        onReplace={replace}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={() => void undo(true)}
+        onRedo={() => void undo(false)}
+        loop={settings.loop}
+        onLoop={() => set({ loop: !settings.loop })}
+        click={settings.click}
+        onClick={() => set({ click: !settings.click })}
+        lefty={lefty}
+        onDuplicate={async () => {
+          const id = await duplicateSong(song)
+          update({ song: id, section: null, at: -1 })
+        }}
+        onDelete={() => void removeSong()}
+        neck={editing ? <Neck frets={buildFrets} info={build} tuning={tuning} lefty={lefty} onFrets={setBuild} /> : undefined}
+      />
+
+      {editing ? (
+        <ShapeEditor
           frets={buildFrets}
           start={place.buildAt}
           tuning={tuning}
           info={build}
           pick={buildPick}
-          lefty={settings.lefty}
+          lefty={lefty}
           intervals={settings.intervals}
           saved={!!savedBuild}
+          keepNotes={settings.buildKeep === 'notes'}
           onFrets={setBuild}
           onStart={(buildAt) => update({ buildAt })}
-          onPick={(pick) => setPickState({ shape: place.build, pick })}
+          onPick={(n) => setPickState({ shape: place.build, pick: n })}
           onToggleIntervals={() => set({ intervals: !settings.intervals })}
-          onSave={() => void saveBuild()}
-          onOpen={() => build.reading && openShape(buildChordId, buildFrets)}
-          onStrum={(how) => strum(voicingNotes(buildFrets, tuning), how)}
-          onNote={(m) => pick(m)}
-        />
-      )}
-      {view === 'songs' && (
-        <ProgressionScreen
-          key={prog.id}
-          prog={prog}
-          keyPc={progKey}
-          capo={place.capo}
-          lefty={settings.lefty}
-          onKey={(pc) => update({ progKey: pc, capo: null })}
-          onCapo={(capo) => update({ capo })}
-          onPick={goProg}
-          saved={!!savedProg}
-          onSave={() => void toggleSave()}
-        />
-      )}
-      {view === 'notebook' && (
-        <NotebookScreen
-          item={savedItem}
-          lefty={settings.lefty}
-          onPick={goSaved}
-          onOpenProg={(id, key) => goProg(id, key)}
-          shelf={shelf}
-          tuning={tuning}
-        />
-      )}
-
-      {view === 'build' ? (
-        <BuilderSide
-          info={build}
-          tuning={tuning}
-          keep={settings.buildKeep}
-          onKeep={(buildKeep) => set({ buildKeep })}
-          onNote={(m) => pick(m)}
-          onTuning={(id) => {
-            const next = tuningById(id)
-            if (!next) return
-            if (settings.buildKeep === 'notes') {
-              const frets = refret(buildFrets, tuning, next)
-              const lost = buildFrets.filter((f) => f >= 0).length - frets.filter((f) => f >= 0).length
-              setBuild(frets)
-              if (lost) showToast(`${lost === 1 ? 'One note is' : `${lost} notes are`} out of reach in ${next.name.toLowerCase()} tuning, so ${lost === 1 ? 'that string is' : 'those strings are'} muted.`)
-            }
-            set({ tuning: id })
-          }}
+          onKeepNotes={() => set({ buildKeep: settings.buildKeep === 'notes' ? 'frets' : 'notes' })}
+          onTuning={retuneBuild}
+          onTuner={() => setDialog('tuner')}
+          onSave={saveBuild}
           onCreate={async (t) => {
             const typeId = await addChordType({ suffix: t.suffix, name: t.name, tones: t.tones, minorish: t.minorish, optional: t.optional })
             const plain = makeChord(t.root, typeId)
             const c = build.ident.bass != null ? withBass(plain, build.ident.bass) : plain
-            const name = chordName(c)
-            const item = { kind: 'custom' as const, chord: chordId(c), frets: buildFrets, tuning: tuning.id, title: name }
-            await addShape(item)
-            showToast(`Added ${name} to your chords and saved this shape in Chords › Custom.`, { label: 'Open', run: () => openShelved(item) })
+            await addShape({ kind: 'custom', chord: chordId(c), frets: buildFrets, tuning: tuning.id, title: chordName(c) })
           }}
+          onStrum={(how) => strum(voicingNotes(buildFrets, tuning).map((n) => (n == null ? null : n + song.capo)), how)}
+          onNote={(m) => pick(m)}
+          onAdd={() => next && addChords([next])}
+          onReplace={differs ? replace : null}
+          replacing={picked?.name ?? ''}
+          onDone={closeEditor}
         />
-      ) : view === 'library' ? (
-        <Side chord={named} voicing={voicing} tuning={tuning} onTuning={(id) => set({ tuning: id })} onNote={(m) => pick(m)} lefty={settings.lefty} />
-      ) : view === 'songs' ? (
-        <ProgressionSide prog={prog} onPick={goProg} />
       ) : (
-        <NotebookSide item={savedItem} items={notebook} onPick={goSaved} />
-      )}
-
-      <footer className="lcd status mono">
-        <button className="status-cmd" onClick={() => setPalette(true)}>
-          <span className="prompt">›</span> {status}
-        </button>
-        <span className="status-keys">{hints}</span>
-      </footer>
-
-      {palette && <CommandPalette chords={all} actions={actions} onPick={(c) => update({ chord: chordId(c), shape: 0, view: 'library' })} onClose={() => setPalette(false)} />}
-      {help && <Shortcuts onClose={() => setHelp(false)} />}
-      {showSettings && (
-        <SettingsDialog
-          lefty={settings.lefty}
-          onLefty={(lefty) => set({ lefty })}
-          onClose={() => setShowSettings(false)}
+        <ChordPanel
+          song={song}
+          shelf={shelf}
+          chord={chord}
+          hand={hand}
+          onType={(c) => {
+            take(c)
+            setMode('chord')
+          }}
+          onRoot={pickRoot}
+          onShape={pickShape}
+          mode={mode}
+          onMode={setMode}
+          groups={groups}
+          onStep={step}
+          tuning={tuning}
+          onTuning={pickTuning}
+          onTuner={() => setDialog('tuner')}
+          onAdd={addChords}
+          onReplace={differs ? replace : null}
+          replacing={picked?.name ?? ''}
+          songKey={key}
+          listKey={listKey}
+          onKey={setKey}
+          onEdit={openEditor}
+          fav={!!favorite}
+          onFav={toggleFav}
+          onRemoveSaved={(s) => void removeShelved(s)}
+          types={chordTypes}
+          songs={songs}
+          onOpenType={pickChord}
+          onRemoveType={async (t) => {
+            const gone = await removeChordType(t.id)
+            if (gone) showToast(`Removed ${pretty(t.suffix)}.`, { label: 'Undo', run: () => void restoreChordType(gone) })
+          }}
+          lefty={lefty}
         />
       )}
-      {tuner && <Tuner tuning={view === 'library' || view === 'build' ? tuning : STANDARD} onClose={() => setTuner(false)} />}
+
+      {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog lefty={lefty} onLefty={(l) => set({ lefty: l })} hear={settings.hear} onHear={(h) => set({ hear: h })} onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} />}
+      {dialog === 'tuner' && <Tuner tuning={tuning} onTuning={editing ? retuneBuild : pickTuning} onClose={() => setDialog(null)} />}
       <Toasts />
     </div>
   )

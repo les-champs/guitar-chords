@@ -8,11 +8,8 @@ interface Props {
   voicing: Voicing
   tuning: Tuning
   lefty?: boolean
-  /** Also mark every other place on the neck where the chord's notes are. */
-  showAll?: boolean
-  onPluck?: (string: number, fret: number) => void
-  /** Builder: called with the string and fret clicked anywhere on the neck (0 = the open string). */
-  onFret?: (string: number, fret: number) => void
+  /** Called with the string and fret clicked anywhere on the neck (0 = the open string). */
+  onFret: (string: number, fret: number) => void
 }
 
 const FRETS = 15
@@ -27,8 +24,8 @@ const INLAYS = [3, 5, 7, 9, 15]
 const fretX = (f: number) => NUT + ((END - NUT) * (1 - 2 ** (-f / 12))) / (1 - 2 ** (-FRETS / 12))
 const midX = (f: number) => (f === 0 ? NUT - 22 : (fretX(f - 1) + fretX(f)) / 2)
 
-/** The whole neck sideways, high string on top (as in tab), with the shape lit up. */
-export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck, onFret }: Props) {
+/** The builder's neck: the whole of it sideways, high string on top (as in tab). Click to place a note. */
+export function Fretboard({ chord, voicing, tuning, lefty, onFret }: Props) {
   const n = tuning.notes.length
   const H = TOP * 2 + GAP * (n - 1) + 22
   // String 0 (low E) at the bottom.
@@ -58,27 +55,11 @@ export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck, onF
         </text>
       ))}
 
-      {showAll &&
-        tuning.notes.flatMap((open, s) =>
-          Array.from({ length: FRETS + 1 }, (_, f) => {
-            const t = toneOf(open + f)
-            if (!t || voicing.frets[s] === f) return null
-            return (
-              <g key={`a${s}-${f}`} className="fb-ghost">
-                <circle className={t.interval === '1' ? 'root' : ''} cx={flip(midX(f))} cy={y(s)} r={9} />
-                <text x={flip(midX(f))} y={y(s) + 4} textAnchor="middle">
-                  {pretty(t.note)}
-                </text>
-              </g>
-            )
-          }),
-        )}
-
       {voicing.frets.map((f, s) => {
         if (f < 0) return null
         const t = toneOf(tuning.notes[s] + f)
         return (
-          <g key={`v${s}`} className="fb-note" onClick={() => onPluck?.(s, f)}>
+          <g key={`v${s}`} className="fb-note">
             <circle className={t?.interval === '1' ? 'root' : ''} cx={flip(midX(f))} cy={y(s)} r={10.5} />
             <text x={flip(midX(f))} y={y(s) + 4} textAnchor="middle">
               {t ? pretty(t.note) : ''}
@@ -87,15 +68,12 @@ export function Fretboard({ chord, voicing, tuning, lefty, showAll, onPluck, onF
         )
       })}
 
-      {onFret &&
-        tuning.notes.flatMap((_, s) =>
+      {tuning.notes.flatMap((_, s) =>
           Array.from({ length: FRETS + 1 }, (_, f) => {
             const a = flip(f === 0 ? NUT - 44 : fretX(f - 1))
             const b = flip(f === 0 ? NUT : fretX(f))
             return (
-              <rect key={`h${s}-${f}`} className="fb-cell" x={Math.min(a, b)} width={Math.abs(b - a)} y={y(s) - GAP / 2} height={GAP} onClick={() => onFret(s, f)}>
-                <title>{voicing.frets[s] === f ? 'Click to take this note off' : f === 0 ? 'Open string' : `Fret ${f}`}</title>
-              </rect>
+              <rect key={`h${s}-${f}`} className="fb-cell" x={Math.min(a, b)} width={Math.abs(b - a)} y={y(s) - GAP / 2} height={GAP} onClick={() => onFret(s, f)} />
             )
           }),
         )}

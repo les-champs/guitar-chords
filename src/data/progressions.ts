@@ -1,5 +1,6 @@
 /**
- * The progression library: the chord patterns behind thousands of songs,
+ * The progression library. Its screen was removed, but songs copied from the old notebook (and old
+ * backups) name their progression by id, so the entries stay. The chord patterns behind thousands of songs,
  * written as Roman numerals so they work in any key.
  *
  * How to write one (the `n` field):
@@ -42,24 +43,8 @@ export interface ProgressionEntry {
   see?: string[]
 }
 
-export const PROGRESSION_GROUPS: { id: GroupId; label: string }[] = [
-  { id: 'start', label: 'Start here' },
-  { id: 'pop', label: 'Pop and rock loops' },
-  { id: 'borrowed', label: 'Borrowed chords: rock and film' },
-  { id: 'minor', label: 'Minor keys' },
-  { id: 'modal', label: 'Modal vamps' },
-  { id: 'bass', label: 'Moving bass lines' },
-  { id: 'blues', label: 'Blues' },
-  { id: 'jazz', label: 'Jazz' },
-  { id: 'soul', label: 'Soul, gospel and R&B' },
-  { id: 'folk', label: 'Folk, country and ragtime' },
-  { id: 'classical', label: 'Classical and early music' },
-  { id: 'cadence', label: 'Cadences and endings' },
-  { id: 'world', label: 'Latin and world' },
-]
-
 export const LIBRARY: ProgressionEntry[] = [
-  // ── Start here ──
+  // ── Essentials ──
   {
     id: 'two',
     name: 'Two-chord vamp',
@@ -126,7 +111,7 @@ export const LIBRARY: ProgressionEntry[] = [
     about: 'Doo-wop and early rock ballads. Sweet and a bit nostalgic: the bass moves home, down to vi, then climbs back.',
     vars: [
       { id: 'ii', name: 'With ii (I–vi–ii–V)', n: 'I vi ii V', about: 'The jazzier cousin: ii in place of IV makes a smooth circle back home.' },
-      { id: 'half', name: 'Two chords a bar', n: 'I,vi IV,V', about: 'Twice as fast: the whole loop in two bars, as many doo-wop songs and piano practice pieces play it.' },
+      { id: 'half', name: 'Two chords a bar', n: 'I,vi IV,V', about: 'Twice as fast: the whole loop in two bars, as many doo-wop songs play it.' },
       { id: 'v7', name: 'With V7', n: 'I vi IV V7', about: 'A seventh on the last chord for a stronger pull back to the top.' },
     ],
     see: ['turnaround', 'pop'],
@@ -665,7 +650,7 @@ export const LIBRARY: ProgressionEntry[] = [
     name: 'Blues turnarounds',
     n: 'I7,IV7 I7,V7',
     group: 'blues',
-    about: 'The last two bars of a blues, which send you back to the top. Learn a few and drop them into any 12-bar.',
+    about: 'The last two bars of a blues, which send you back to the top. Any of them fits any 12-bar.',
     vars: [
       { id: 'bvi', name: 'I–♭VI7–V7', n: 'I7 bVI7,V7', about: 'Slides into V from a semitone above (C7 to B7 in E).' },
       { id: 'vi', name: 'I–VI7–ii–V', n: 'I7,VI7 ii7,V7', about: 'The jazz turnaround.' },
@@ -779,7 +764,7 @@ export const LIBRARY: ProgressionEntry[] = [
     n: 'i7 i7 iv7 iv7 iiø V7 i7 i7 biii7 bVI7 bIImaj7 bIImaj7 iiø V7 i7 iiø,V7',
     minor: true,
     group: 'jazz',
-    about: 'A minor tune with a short trip to the key a semitone up (D♭ major in C minor) in the middle. The first tune many jazz students learn.',
+    about: 'A minor tune with a short trip to the key a semitone up (D♭ major in C minor) in the middle.',
   },
 
   // ── Soul, gospel and R&B ──

@@ -1,5 +1,6 @@
 import { CURATED, SLASH, type Tier } from '../../data/voicings'
 import { chordId, chordName, makeChord, parseChord, QUALITIES, type Chord } from './chords'
+import { nativeShapes } from './native'
 import { STANDARD, type Tuning } from './tunings'
 import { assignFingers, difficulty, generateVoicings, parseFrets, type Voicing } from './voicings'
 
@@ -70,19 +71,50 @@ export function voicingFrom(frets: number[], extra: Partial<Voicing> = {}): Voic
   return { frets, ...hand, difficulty: difficulty(frets, hand), ...extra }
 }
 
+/** More shapes than any chord has (at most five start on each fret). */
+const EVERY = 99
+const generated = new Map<string, Voicing[]>()
+
+/** The worked-out shapes, easiest first. Remembered: listing every chord on a root asks for hundreds. */
+function generatedFor(chord: Chord, tuning: Tuning): Voicing[] {
+  // By notes, not by name: a chord type of your own can be removed and made again differently.
+  const key = `${tuning.notes.join()}|${chord.root}:${chord.quality.tones.join()}-${chord.quality.optional?.join() ?? ''}/${chord.bass?.pc ?? ''}`
+  let list = generated.get(key)
+  if (!list) generated.set(key, (list = generateVoicings(chord, tuning, { limit: EVERY })))
+  return list
+}
+
 /**
- * Every shape for a chord: the hand-picked ones first (standard tuning only), then generated ones.
- * Shapes of your own that aren't already listed come last.
+ * Every shape for a chord: the hand-picked ones first (the charts' in standard, the tuning's own in
+ * any other), then the rest, easiest first. Shapes of your own that aren't already listed come last.
  */
-export function voicingsFor(chord: Chord, tuning: Tuning = STANDARD, limit = 16): Voicing[] {
-  const picked = isStandard(tuning) ? (curatedById.get(chordId(chord)) ?? []).map((e) => e.voicing) : []
+export function voicingsFor(chord: Chord, tuning: Tuning = STANDARD, limit = EVERY): Voicing[] {
+  const id = chordId(chord)
+  const picked = isStandard(tuning)
+    ? (curatedById.get(id) ?? []).map((e) => e.voicing)
+    : nativeShapes(tuning)
+        .filter((s) => chordId(s.chord) === id)
+        .map((s) => voicingFrom(s.frets))
   const seen = new Set(picked.map((v) => v.frets.join(',')))
-  const generated = generateVoicings(chord, tuning, { limit: limit + picked.length }).filter((v) => !seen.has(v.frets.join(',')))
-  const base = [...picked, ...generated].slice(0, Math.max(limit, picked.length))
+  const rest = generatedFor(chord, tuning).filter((v) => !seen.has(v.frets.join(',')))
+  const base = [...picked, ...rest].slice(0, Math.max(limit, picked.length))
   for (const v of base) seen.add(v.frets.join(','))
   // Yours go last, so saving one never moves the shapes you were flicking through.
-  const mine = (userShapes.get(`${chordId(chord)}|${tuning.id}`) ?? []).filter((f) => !seen.has(f.join(','))).map((f) => voicingFrom(f, { mine: true }))
+  const mine = (userShapes.get(`${id}|${tuning.id}`) ?? []).filter((f) => !seen.has(f.join(','))).map((f) => voicingFrom(f, { mine: true }))
   return [...base, ...mine]
+}
+
+const easyCache = new Map<string, Voicing>()
+
+/** The usual shape for a chord in a tuning (the chart shape where there is one). */
+export function easyShape(c: Chord, tuning: Tuning = STANDARD): Voicing | undefined {
+  const k = `${chordId(c)}|${tuning.id}`
+  const had = easyCache.get(k)
+  if (had) return had
+  const v = voicingsFor(c, tuning, 4)[0]
+  // Nothing found isn't remembered: you may build a shape for it later.
+  if (v) easyCache.set(k, v)
+  return v
 }
 
 export const isStandard = (t: Tuning) => t.notes.every((n, i) => n === STANDARD.notes[i])

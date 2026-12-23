@@ -5,9 +5,52 @@ import Dexie, { type Table } from 'dexie'
  * Nothing is sent anywhere; Export/Import backup moves it between browsers.
  */
 
+/** One chord in a song, exactly as you put it there. */
+export interface SongChord {
+  /** The chord's id ("9:m7", "0:maj/7"); empty for a shape no chord type names. */
+  chord: string
+  /** Its name when you added it ("B♭", or the name you gave a custom shape). */
+  name: string
+  /** The exact shape, one fret per string, and the tuning it's played in. */
+  frets: number[]
+  tuning: string
+  /** How long it lasts. */
+  beats: number
+  /** Set while the song is transposed: the chord as you wrote it, and how many semitones it has moved since. Moving back gives exactly this. */
+  home?: { chord: string; name: string; frets: number[]; by: number }
+}
+
+/** Verse, chorus … */
+export interface Section {
+  id: string
+  name: string
+  chords: SongChord[]
+  /** Times it's played before moving on (absent: once). */
+  repeat?: number
+  lyrics?: string
+}
+
+export interface Song {
+  id?: number
+  title: string
+  /** Always at least one. */
+  sections: Section[]
+  /** The key, when you've set it yourself; otherwise it's worked out from the chords. Named by the shapes you play (a capo raises it). */
+  key?: { pc: number; minor: boolean }
+  /** Beats in a bar: 4 (4/4), 3 (3/4) or 6 (6/8). */
+  bar: number
+  tempo: number
+  /** Raises everything you hear; the shapes and their names stay as they are. */
+  capo: number
+  note: string
+  createdAt: number
+  /** The list shows the last edited first. */
+  updatedAt: number
+}
+
 /**
- * Something you kept in your notebook for songwriting: a chord shape, a progression
- * from the library in a key, or a progression you wrote yourself.
+ * The old notebook (before songs): a chord shape, a progression from the library in a key,
+ * or a progression you wrote. Copied into songs once and then left alone (`moved`).
  */
 export interface Saved {
   id?: number
@@ -41,9 +84,11 @@ export interface Saved {
   /** Lower comes first. */
   order: number
   createdAt: number
+  /** Already copied into songs. */
+  moved?: boolean
 }
 
-/** One chord in a progression of your own, exactly as you added it. */
+/** One chord in an old notebook progression. */
 export interface OwnChord {
   /** The chord's id ("9:m7", "0:maj/7", "2:mylx3k9" for a chord type of yours). */
   chord: string
@@ -73,7 +118,7 @@ export interface ChordType {
 }
 
 /**
- * A chord shape kept in Chords: a favourite (any shape, starred with F) or a custom
+ * A chord shape kept for later: a favourite (any shape, hearted with F) or a custom
  * shape you made and saved in the builder.
  */
 export interface Shelved {
@@ -91,6 +136,7 @@ export interface Shelved {
 }
 
 class FretDB extends Dexie {
+  songs!: Table<Song, number>
   saved!: Table<Saved, number>
   chordTypes!: Table<ChordType, string>
   shelf!: Table<Shelved, number>
@@ -106,6 +152,7 @@ class FretDB extends Dexie {
     this.version(2).stores({ saved: '++id, order' })
     this.version(3).stores({ chordTypes: 'id' })
     this.version(4).stores({ shelf: '++id, kind, order' })
+    this.version(5).stores({ songs: '++id, updatedAt' })
   }
 }
 
@@ -115,7 +162,9 @@ export interface Backup {
   app: 'fret'
   version: 1
   exportedAt: number
-  /** Your notebook (backups made before it existed have none). */
+  /** Your songs (backups made before songs existed have none). */
+  songs?: Song[]
+  /** The old notebook. */
   saved?: Saved[]
   /** Chord types you made (backups made before the builder have none). */
   chordTypes?: ChordType[]
@@ -124,18 +173,22 @@ export interface Backup {
 }
 
 export async function exportAll(): Promise<Backup> {
-  const [saved, chordTypes, shelf] = await Promise.all([db.saved.toArray(), db.chordTypes.toArray(), db.shelf.toArray()])
-  return { app: 'fret', version: 1, exportedAt: Date.now(), saved, chordTypes, shelf }
+  const [songs, saved, chordTypes, shelf] = await Promise.all([db.songs.toArray(), db.saved.toArray(), db.chordTypes.toArray(), db.shelf.toArray()])
+  return { app: 'fret', version: 1, exportedAt: Date.now(), songs, saved, chordTypes, shelf }
 }
 
 /**
- * Replace what a backup holds with its contents. A backup from before the notebook (or the
- * builder) existed leaves those as they are. Older backups' practice history is ignored.
+ * Replace what a backup holds with its contents. Anything newer than the backup is left as it is:
+ * a backup from before songs existed keeps your songs, and its notebook is then copied in beside them.
  */
 export async function importAll(data: unknown) {
   const b = data as Partial<Backup>
-  if (b?.app !== 'fret') throw new Error('This file is not a Fret backup.')
-  await db.transaction('rw', [db.saved, db.chordTypes, db.shelf], async () => {
+  if (b?.app !== 'fret') throw new Error('This file is not a backup from here.')
+  await db.transaction('rw', [db.songs, db.saved, db.chordTypes, db.shelf], async () => {
+    if (Array.isArray(b.songs)) {
+      await db.songs.clear()
+      await db.songs.bulkPut(b.songs)
+    }
     if (Array.isArray(b.saved)) {
       await db.saved.clear()
       await db.saved.bulkPut(b.saved)

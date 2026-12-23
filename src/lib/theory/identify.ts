@@ -114,7 +114,7 @@ export const intervalsText = (tones: Tone[]) => tones.map(([s, d]) => intervalLa
 
 /**
  * A name to suggest for a new chord type: the closest built-in type with the extra
- * notes added ("maj7(add♯11)"), or the bare intervals when nothing is close ("(♭2 4)").
+ * notes added ("maj7(add♯11)"), or the bare intervals when nothing is close ("(♭2,4)").
  */
 export function suggestSuffix(tones: Tone[]): string {
   const rel = new Set(tones.map(([s]) => mod12(s)))
@@ -127,7 +127,7 @@ export function suggestSuffix(tones: Tone[]): string {
     const covered = [...t].filter((s) => rel.has(s)).length
     if (!best || covered > best.covered) best = { q, covered }
   }
-  if (!best) return `(${intervalsText(tones.filter(([s]) => s !== 0))})`
+  if (!best) return `(${tones.filter(([s]) => s !== 0).map(([s, d]) => intervalLabel(s, d)).join(',')})`
   const own = new Set(best.q.tones.map(([s]) => mod12(s)))
   const extra = tones.filter(([s]) => !own.has(mod12(s)))
   const dropped = best.q.tones.filter(([s]) => s !== 0 && !rel.has(mod12(s)) && s % 12 !== 7)

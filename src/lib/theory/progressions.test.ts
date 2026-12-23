@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { LIBRARY } from '../../data/progressions'
-import { chordName, parseChord } from './chords'
+import { chordName } from './chords'
 import {
   chordsIn,
   fingerings,
   keyName,
-  numeralsText,
   parseNumeral,
   PROGRESSIONS,
   progressionById,
-  relatedTo,
-  searchProgressions,
   slotsOf,
-  twinsOf,
-  variationsOf,
 } from './progressions'
-import { keepSameNotes } from './retuning'
-import { retune, STANDARD, tuningById, TUNINGS } from './tunings'
-import { formatFrets, matchChord, parseFrets } from './voicings'
+import { retune, STANDARD, tuningById } from './tunings'
+import { formatFrets, matchChord } from './voicings'
 
 const names = (id: string, key: number) => chordsIn(progressionById(id)!, key).map(chordName)
 
@@ -67,7 +61,6 @@ describe('progressions', () => {
       { numeral: 'ii7', bar: 1, start: 4, beats: 2 },
     ])
     expect(slots[slots.length - 1]).toEqual({ numeral: 'I', bar: 7, start: 28, beats: 4 })
-    expect(numeralsText(progressionById('ii-v-i~short')!)).toBe('(ii7 V7) – Imaj7')
   })
   it('suggests a capo that turns hard keys into open shapes', () => {
     // Pop four in B flat: Bb F Gm Eb is all barres; capo 3 gives G D Em C.
@@ -114,40 +107,14 @@ describe('the library', () => {
       }
     }
   })
-  it('works out minor and seventh versions, or links to the entry that is one', () => {
+  it('works out minor and seventh versions, unless another entry is one', () => {
     expect(progressionById('pop~auto-minor')!.numerals).toEqual(['i', 'v', 'bVI', 'iv'])
     expect(progressionById('fifties~auto-minor')!.numerals).toEqual(['i', 'bVI', 'iv', 'V'])
     expect(progressionById('pop~auto-sevenths')!.numerals).toEqual(['Imaj7', 'V7', 'vi7', 'IVmaj7'])
-    expect(twinsOf('three')).toContainEqual({ label: 'Minor version', id: 'minor-three' })
-    expect(twinsOf('minor-three')).toContainEqual({ label: 'Major version', id: 'three' })
     expect(progressionById('three~auto-minor')).toBeUndefined()
     // Not for slash chords or chords outside the key.
     expect(progressionById('descending-bass~auto-minor')).toBeUndefined()
     expect(progressionById('blues~auto-minor')).toBeUndefined()
-    expect(variationsOf('pop').length).toBeGreaterThanOrEqual(5)
-  })
-  it('finds progressions by name, numerals and chords', () => {
-    expect(searchProgressions('pop four')[0].prog.id).toBe('pop')
-    expect(searchProgressions('let it be')).toEqual([])
-    expect(searchProgressions('doo-wop')[0].prog.id).toBe('fifties')
-    expect(searchProgressions('ii V I')[0].prog.id).toBe('ii-v-i')
-    expect(searchProgressions('I V vi IV')[0].prog.id).toBe('pop')
-    // Chords: which progression, in which key.
-    const hit = searchProgressions('C G Am F')[0]
-    expect([hit.prog.id, hit.key]).toEqual(['pop', 0])
-    // Same loop from its other end: the entry that starts on Am first.
-    expect(searchProgressions('Am F C G').slice(0, 2).map((h) => [h.prog.id, h.key])).toEqual([
-      ['pop-minor', 0],
-      ['minor-pop', 9],
-    ])
-    expect(searchProgressions('Am G F E')[0]).toMatchObject({ key: 9 })
-    expect(searchProgressions('Am G F E')[0].prog.id).toMatch(/andalusian|lament/)
-    expect(searchProgressions('C G/B Am').map((h) => h.prog.id)).toContain('descending-bass')
-    expect(searchProgressions('zzzz')).toEqual([])
-    expect(parseChord('G/B')?.bass?.name).toBe('B')
-  })
-  it('relates rotations of the same loop', () => {
-    expect(relatedTo(progressionById('pop')!).map((p) => p.id)).toContain('pop-minor')
   })
 })
 
@@ -158,16 +125,5 @@ describe('tunings', () => {
     expect(tuningById(t.id)?.notes).toEqual([40, 45, 50, 55, 58, 64])
     expect(tuningById('custom:1,2,3')).toBeUndefined()
     expect(retune(STANDARD, [-2, 0, 0, 0, 0, 0]).id).toBe('drop-d')
-  })
-  it('keeps a standard shape sounding the same in drop D', () => {
-    const dropD = TUNINGS.find((t) => t.id === 'drop-d')!
-    // G 320003: low string 3 → 5 for the same G.
-    const g = keepSameNotes(parseFrets('320003'), dropD)
-    expect(formatFrets(g.frets)).toBe('520003')
-    expect(g.changes).toEqual([{ string: 0, offset: -2, from: 3, to: 5, lost: false }])
-    // E 022100 tuned up a semitone on the low string: the open E can't stay.
-    const up = keepSameNotes(parseFrets('022100'), retune(STANDARD, [1, 0, 0, 0, 0, 0]))
-    expect(up.changes[0].lost).toBe(true)
-    expect(formatFrets(up.frets)).toBe('x22100')
   })
 })

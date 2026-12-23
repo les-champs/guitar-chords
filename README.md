@@ -1,6 +1,8 @@
-# Fret · guitar chords
+# Guitar songs
 
-A one-page guitar chord and progression site that runs in the browser: no account, no server. It opens exactly where you left off.
+A songwriting tool for guitar that runs in the browser: no account, no server. It opens exactly where you left off.
+
+**It's one page: your songs on the left, the one you're writing in the middle, the chord on the right. Click anything to hear it. Press ↵ to put it in your song.**
 
 ## Run it on your computer
 
@@ -13,31 +15,37 @@ Then open the address it prints (http://localhost:5173 or similar).
 
 ## What's here
 
-- **Progressions**: a library of 91 named progressions in 13 groups (pop and rock loops, borrowed chords, minor keys, modal vamps, moving bass lines, blues, jazz, soul and gospel, folk and ragtime, classical and early music, cadences, Latin and world), about 270 with their variations. Each has a short description, other names it goes by, and versions: hand-written variations (quick-change blues, tritone substitution, walking bass …) plus a minor version and a sevenths version worked out automatically where they make sense. Search by name, numerals (ii V I) or chords (type Am F C G to find the progression and its key). Every progression plays in any key, with a capo suggestion that turns hard keys into easy open shapes.
-- **Slash chords and split bars**: chords with a moving bass (C/G, G/B, Am/G) have hand-picked shapes and the generator finds the rest; bars with two chords give each two beats.
-- **Play along** with strummed backing at any tempo.
-- **Build**: click a shape together on the diagram or the neck (or type it, `x32010`) and Fret names it as you go, with the other names for the same notes (Am7 is also C6/A), and says whether Chords already has that shape. Save keeps the shape in Chords › Custom and adds it to that chord's shapes. Notes no chord type has? Pick the root, name it (`add♯11`) and it becomes a chord type of your own: in every key, under Chords › All › Yours, in search, and typed in your own progressions. In Chords, B brings any shape into the builder.
-- **Favorites and Custom**: S (or ♡ Favorite) on any chord shape keeps that exact shape in Chords › Favorites. Shapes you save in the builder go to Chords › Custom, with your own chord types. ↑/↓ steps through them.
-- **Notebook** for songwriting: press S (or ☆ Save) on any progression to keep it, in the key you're looking at. Write your own with **+ Add chord** (A): tabs for your ♥ Favorites, your Custom shapes and All chords (pick a root, a type and an optional bass note, then the exact shape from its diagrams; you can also type a name). Every chord goes in exactly as you picked it, shape and tuning included, so a shape you built in DADGAD plays and shows in DADGAD. Click a chord in the Bars row to change its shape, × takes it out, ½ shares a bar with the chord before. Move the progression to any key (your shapes slide up the neck, or keep their exact shape with a capo when they use open strings), or copy a library progression to change its chords. Each entry has a notes box (lyrics, verse or chorus, strumming), and you can reorder or remove entries. It's kept in this browser and goes into backups.
-- **Custom tunings**: nudge any string up or down a semitone at a time. **What changed** shows how your standard shape moves to keep the same notes.
+- **Song**: the sheet in the middle.
+  - Type a chord (`Am7`, `C/G`) or a whole row (`Am F C G`) and press ↵. Or click one: a root, then a chord on it. It goes in after the selected chord (the orange line), in exactly the shape you picked, tuning included.
+  - Sections (verse, chorus, bridge …), each with its own chords, times played and lyrics. Chords are as wide as they are long: drag one to move it, drag its right edge to change its length, or use the keys.
+  - Change key: open shapes stay playable, shapes that can slide do, and going back gives you your exact shapes again. Capo, with "same sound, easier shapes" suggestions in the ⋯ menu.
+  - Play it: loop a section, click track, tempo, 4/4, 3/4 or 6/8. Edits are heard while it plays.
+  - Everything can be undone (⌘Z). ⋯ has copy as text, print or save as PDF, duplicate and delete.
+- **Finding a chord**: pick a root and see every chord on it, one shape each, in the tuning you're in, the ones that tuning is good for first.
+  - The roots start with the seven chords of the song's key. Whatever fits the key is bright; the rest is dim.
+  - **E**, or the chord's name, shows all its shapes.
+  - **Saved** has your favorites (♥), custom shapes and chord types of your own, from any tuning.
+- **Editing a shape** (Edit, or B): the chord opens large in the same panel, with the whole neck under the sheet. Click frets on either (or type `x32010`) and it's named as you go. ↵ puts it in the song, R swaps the selected chord for it, Save keeps it in Saved. Notes no chord type has? Name it and it becomes a chord type of your own, in every key. Clicking in the song meanwhile only moves where it goes. Done (esc) leaves the shape in hand.
+- **Tunings**: the usual ones in the menu, or nudge any string in the tuner. Changing the tuning lists the root's chords, the ones that tuning is good for first, your own tunings included. While you edit a shape, Keep notes moves the frets so it sounds the same. A chord in another tuning than the rest of the song says so.
+- **Tuner** (the fork beside the tuning): pluck a string to see how far off it is; ▲▼ tune a string's target up or down. The mic is analysed live in the browser, never recorded or sent.
+- **Sound**: recordings of a real acoustic guitar ([credits](src/assets/guitar/CREDITS.md)), strummed so you can hear each string. H, or Settings, stops chords from playing when you click them; the play keys still work.
+- **Your data** stays in this browser. Settings (the gear beside New song) has backup download and restore.
 
-- **Tuner** (Tune button, or T): pluck a string to see how far off it is, for whichever tuning you picked (drop D, open G …). Click a string to hear its target note. The mic sound is analysed live in the browser, never recorded or sent.
-- **Your data** stays in this browser. Settings has backup download and restore.
+## Keys
 
-- **Library**: the most useful chords in the order they're usually learned (open chords first, then barres and colour chords), or every chord type for all 12 roots.
-- **Shapes**: about 120 hand-checked chart shapes for standard tuning, plus a generator that works out playable shapes for any chord in any tuning (drop D, DADGAD, open G …).
-- **Diagrams**: a classic chord chart with finger numbers and barres, and the whole neck sideways, with every chord note optionally shown. Roots are ringed in orange.
-- **Sound**: chords and single notes are synthesised plucked strings (no recordings). Click any string to hear it alone.
-- **Keyboard**: space hear · U up-strum · A one by one · ←/→ shape · ↑/↓ chord · S favorite · N all notes · I intervals · ⌘K or / search · ? all keys. In Progressions: space play along · ←/→ key · ↑/↓ tempo · V version · [ ] next progression · F find · S save. In the Notebook: ↑/↓ entry · ←/→ key · W write · E edit · A add a chord (while editing) · C copy · O open.
+Anytime: ⌘Z ⇧⌘Z undo, redo · T tuner · H chord sound on click · , settings · ? all keys.
+
+- **Song**: space play · ← → chord · ↑ ↓ shape · 1–8 beats · ⌥← ⌥→ move · D duplicate · R replace with the chord in hand · ⌫ remove · S add a section · L loop · M click · − + tempo · N new song
+- **Finding a chord**: A type a chord · ↵ put it in the song · ⇧↑ ⇧↓ root · ⇧← ⇧→ along the list · E all shapes of the chord · V saved · F favorite · B edit the shape
+- **Editing a shape** (the song's keys are off meanwhile): space hear it · A one by one · U up-strum · ← → along the neck · X clear · I intervals · K keep the notes when retuning · N name it · S save · ↵ add · R replace · esc done
+- **Tuner**: 1–6 one string · 0 any string · ↑ ↓ tune that string up or down
 
 ## For changes
 
 ```sh
-npm test        # music theory, shapes and sound checks
+npm test        # songs, music theory, shapes and sound checks
 npm run build   # type-check and build the site into dist/
 npm run lint
 ```
 
-Pushing to `main` on GitHub runs the tests and publishes the site to GitHub Pages (`.github/workflows/deploy.yml`).
-
-Code map: `src/lib/theory` (notes, chords, tunings, the shape generator, progressions and search), `src/data/progressions.ts` (the progression library: how to write an entry is at the top of the file), `src/data/voicings.ts` (hand-picked shapes, slash chords included), `src/lib/audio` (synth, metronome), `src/components` (the panels).
+Pushing to `main` on GitHub runs the tests and publishes the site to GitHub Pages (`.github/workflows/deploy.yml`). `CLAUDE.md` has the code map and the rules.

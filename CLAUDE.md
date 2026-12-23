@@ -1,13 +1,14 @@
-# Fret · guitar chords
+# Fret
 
-One-page guitar chord and progression site. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
+One-page songwriting tool for guitar. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
 
 ## Who it's for
 
 - The owner is a guitar beginner and a coding beginner. Claude builds everything; explain results in plain words (what they can do now, where to click), not code talk.
 - The owner uses **Safari** on a laptop, keyboard first, right-handed.
-- The main purpose of the site is the **progression library** and the **notebook** for songwriting.
-- The learning features (Today daily session, learning path, spaced review, quizzes, progression runs, Stats) were removed on purpose on 2026-12-20. Don't add them back.
+- The site is a **professional songwriting tool**, not a chord learning site. The **song** is the centre; finding and editing chords is there to feed it.
+- The learning features (Today daily session, learning path, spaced review, quizzes, progression runs, Stats) were removed on purpose on 2026-12-20. On 2026-12-23 the owner also crossed out, in Chords: the difficulty meter, the long chord name, the position tag, the whole-neck drawing and the "What changed" panel. Don't add any of them back. (The neck stays in the shape editor, where it's for clicking notes in.)
+- Later on 2026-12-23 the owner had the site search (⌘K), the Progressions screen, the site name and the whole header line removed, and the other screens folded into the song page. Don't bring back tabs, a header or a name on screen ("Fret" is only what we call the project; the browser tab shows the song's title).
 
 ## Fixing bugs: the rules (most important section)
 
@@ -42,27 +43,51 @@ Run test, build and lint before every commit. All three must pass.
 
 Vite + React 19 + TypeScript, Dexie (IndexedDB), vitest + fake-indexeddb, oxlint. `vite.config.ts` uses `base: './'` so the build works under `/guitar-chords/`.
 
+## How it works
+
+**One page, three places**: your songs (and the settings gear) on the left, the sheet in the middle, the chord on the right. New features go in the place they belong to, not on a screen of their own.
+
+One rule everywhere: **click anything to hear it (it's then "in hand"); ↵, or the orange key, puts it in the song.** No modes, no confirm steps. The orange key always says what it will add.
+
+- The **selected chord is the cursor**: the next one goes in after it (`Place.section` + `at`; -1 = before the first). It moves along with every add.
+- **Finding a chord is one path: root → every chord on it, one shape each, four to a row**, in the working tuning. The chord's name (E) opens all its shapes. The owner also had the type buttons (All, maj, m, 7 … More, Bass) removed: don't bring them back. There used to be five tabs (In key, Tuning, All, Favorites, Custom); the owner found them hard to navigate (2026-12-23), so don't bring back tabs, and keep every shape of a chord one key away. The key only orders and dims (`fitsKey`), the tuning only changes the shapes. Saved is a key.
+- **Editing a shape** (B, `place.edit`) swaps the right panel for `ShapeEditor` and lays the neck under the sheet. It works on its own copy (`place.build`): ↵ and R use that (`next` in `App`), and closing takes it in hand. Clicking in the song meanwhile only moves the cursor, so a shape you're making is never lost to a click. An unnamed shape can't be in hand, so it waits (`place.left`) until B is pressed on the same chord.
+- One **working tuning** (`settings.tuning`) for shapes, the editor and the tuner. Strings are tuned one by one in the tuner. Picking something kept in another tuning switches to it.
+
 ## Code map
 
-- `src/lib/theory/`: notes, chords, tunings, shape generator (`voicings.ts`), chord naming (`identify.ts`), progressions + capo finder (`progressions.ts`), retuning.
-- `src/data/voicings.ts`: ~120 hand-checked shapes (slash chords too). `src/data/progressions.ts`: the progression library (how to write an entry is at the top).
-- `src/lib/audio/`: Karplus-Strong synth (`pluck.ts`), mic (tuner only), YIN tuner (`pitch.ts`), metronome.
-- `src/lib/db.ts`: Dexie db `fret`. `notebook.ts` (table `saved`), `shelf.ts` (table `shelf`: favorites/custom), `userChords.ts` (table `chordTypes`), `backup.ts`. Dexie version 1 still declares the old learning tables (`progress`, `attempts`, `sessions`) so existing databases open; nothing uses them and backups leave them out.
-- `src/components/`: one file per panel.
+- `src/lib/song.ts`: everything you can do to a song, as pure functions (`insertChords`, `moveChord`, `transpose`, `moveCapo`, `rowsOf` …). New song features start here, with a test.
+- `src/lib/songs.ts`: saving songs (table `songs`), undo and redo, and copying the old notebook in. `oldNotebook.ts` reads the old entries.
+- `src/lib/finder.ts`: which shapes are on show (`FinderMode`: `chord`, `root`, `saved`) and stepping through them. `src/components/Finder.tsx`: its roots, shape list and tuning menu, used by `ChordPanel`.
+- `src/lib/hand.ts`: the chord in hand, and `shapesFor` (which shapes are offered, in which order).
+- `src/lib/usePlayer.ts` + `src/lib/audio/metronome.ts`: playing in time. `synth.ts`: the sound, from `recordings.ts` (a real guitar, `src/assets/guitar`), with `pluck.ts` as the stand-in until they load. `pitch.ts`, `mic.ts`: the tuner.
+- `src/lib/theory/`: notes, chords, `key.ts` (key detection, chords in a key, numerals), tunings, shape generator (`voicings.ts`), chord naming (`identify.ts`), numerals and capo choice (`progressions.ts`).
+- `src/data/voicings.ts`: ~120 hand-checked shapes (slash chords too). `src/data/progressions.ts`: the old progression library. It has no screen any more, but `oldNotebook.ts` needs it to read progressions kept in the old notebook and old backups: don't delete it.
+- `src/lib/theory/native.ts`: the chords a tuning is good for: they come first in their chord's shapes (`voicingsFor`) and near the top of their root's list. Hand-picked ones from `src/data/tuningShapes.ts` (shared by the same tuning lower or higher), then ones it works out from the retuned strings, for custom tunings too. Every hand-picked shape is checked for name and fingers by its test.
+- `src/lib/db.ts`: Dexie db `fret`. `shelf.ts` (table `shelf`: favorites/custom), `userChords.ts` (table `chordTypes`), `backup.ts`. The old learning tables (`progress`, `attempts`, `sessions`) are still declared so existing databases open; nothing uses them.
+- `src/App.tsx`: the song, the hand, the shape being edited, and what the panels share. `src/lib/place.ts`: where you are, and reading places kept by older versions. `src/components/`: `SongView` (list, sheet, transport), `ChordPanel` (finding a chord), `ShapeEditor` (editing a shape, and the neck), `Tuner`, `Settings`, `Shortcuts`, `ui.tsx` (icons, steppers, selects, text fields).
 
 ## Things that are easy to break
 
 - **Saved data**: never change an existing Dexie version; add a new version with an upgrade. Every table must be included in backups, and restoring an older backup must leave newer tables alone.
-- **Exact shapes**: own progressions keep `Saved.items` (one `OwnChord` per chord: chord id, display name, exact `frets`, `tuning`, `shared` bar flag). Never go back to storing chords as typed text: custom chord names can contain commas, and the tuning would be lost. `ownItems()` reads older entries (`chords` text + `shapes`); always save through `ownPatch()` (it also resets `capo`, so a picked shape is never hidden behind an old capo choice). Playback and diagrams use each chord's own tuning (`Fingering.tunings`). Adding happens only through `src/components/OwnEditor.tsx` (+ Add chord: Favorites / Custom / All chords → shape picker).
+- **The old notebook** (table `saved`) was copied into `songs` once; copied entries are marked `moved`. Never delete or change them: they're the owner's safety copy.
+- **Exact shapes**: a song keeps each chord as chord id, name, exact `frets` and `tuning`. Never swap in another shape or go back to storing typed text. `transpose` keeps the original in `home`, so going back is exact; `changeChord` drops it.
+- **Change songs only through `editSong`** (it reads and writes in one go, so quick edits can't lose each other, and it feeds undo). Pass the same `tag` for edits that should undo together (typing, tempo, flipping shapes).
+- **The screen lags the database** a little: when adding, use `place.section`/`place.at`, not the clamped `cursor`, or quick presses land in the wrong order.
+- **Playing because something was picked** goes through `hear` (`hand.ts`), which the "Play chords when clicked" setting silences. Keys that mean "play" call `strum` directly and always sound.
+- **Shortcuts** go through `useKeys`, which stops while a dialog is open. A dialog's own keys need `useKeys(handler, true)`. While a shape is edited the editor has the keyboard: the song's keys check for that (`neck`, `editing`), and their hints are hidden. A key handled once is used up (`defaultPrevented`), so Escape closes one thing at a time.
+- **The shape list keeps its order while you're in it**: `App` works out `found` when you arrive (chord, root, tuning), not when the song or favorites change, so adding or saving a shape doesn't move it under the pointer.
+- **`moveCustomsOut`** (old backups) compares with the sixteen shapes the app listed back then. Don't let it use the full list, or shapes the owner built get dropped.
 - **Shape generator scoring** is hand-tuned so chart shapes rank first. Change weights carefully and rerun tests.
 - **Safari layout**: big diagrams (`.stage-diagram`) are absolutely positioned inside their box because Safari sized the SVG wrong. Keep that pattern for any large SVG.
-- **Resume**: the current view and selection live in localStorage (`place`). New views must resume too.
+- **Resume**: where you are lives in localStorage (`place`, read by `readPlace`), the open editor included. Anything new you can be in the middle of must resume too.
+- **Printing** shows only the sheet (`@media print` at the end of `index.css`): hide new controls there.
 
 ## Look and feel
 
-Instrument-panel style: graphite modules, raised keys, green LCD screens (`#0e1a14` background, `#a6f0bf` text), one orange accent (`#ff6a3d`, also used for roots), Inter + DM Mono, keyboard-hint row and bottom command line. Keep new UI in this style. Every action gets a keyboard shortcut, listed in the `?` panel and the README.
+Instrument-panel style: graphite modules, raised keys, green LCD screens (`#0e1a14` background, `#a6f0bf` text), one orange accent (`#ff6a3d`, also used for roots), Inter + DM Mono, one key height (`--h`), one set of radii. Orange means "this is where it goes" or "this puts it in" (and chord roots), nothing else. Keep new UI in this style, and check it at 1280×710 (the owner's window) first. Every action gets a keyboard shortcut, listed in the `?` panel and the README.
 
-**Keep it quiet.** The owner is the only user and knows how the site works. No explanatory paragraphs, "How it works" panels, or hint sentences; empty states are a few words ("None yet."). No labels that repeat the tab name or something already on screen. The bottom bar lists only keys that aren't already shown on a button. Song examples were removed on purpose: don't add them back.
+**Keep it quiet.** The owner is the only user and knows how the site works. No explanatory paragraphs, "How it works" panels, or hint sentences; empty states are a few words ("None yet."). No labels that repeat something already on screen. Keys are shown on their button, and all of them under `?`. Song examples were removed on purpose: don't add them back.
 
 ## Keep docs current
 
