@@ -21,6 +21,7 @@ Then open the address it prints (http://localhost:5173 or similar).
   - Change key: open shapes stay playable, shapes that can slide do, and going back gives you your exact shapes again. Capo, with "same sound, easier shapes" suggestions in the ⋯ menu. The tuning is beside it.
   - Space plays it from the section you're in. Edits are heard while it plays.
   - Everything can be undone (⌘Z). ⋯, beside the open song's name in the list, has copy as text, print or save as PDF, duplicate and delete.
+- **Recordings**: drop voice memos or other audio files on a section and they sit in it, under its chords. Dropped anywhere else, or added with Add audio (M), they're kept with the whole song, under the sheet. Drag one by its dots to another section, up or down within one, or back under the sheet (⇧P puts it in the section you're in, or takes it out). P plays or pauses the last one you played, [ and ] go back and on 5 seconds, and chords can be played over it. They stay in this browser and are in the backup, which gets bigger with them.
 - **Finding a chord**: pick a root and see every chord on it, one shape each, in the tuning you're in, the ones that tuning is good for first.
   - The roots start with the seven chords of the song's key. Whatever fits the key is bright; the rest is dim.
   - **E**, or the chord's name, shows all its shapes.
@@ -34,7 +35,7 @@ Then open the address it prints (http://localhost:5173 or similar).
 
 ## Keys
 
-Anytime: ⌘Z ⇧⌘Z undo, redo · T tuner · H chord sound on click · L light or dark · , settings · ? all keys.
+Anytime: ⌘Z ⇧⌘Z undo, redo · M add audio · P play or pause a recording · ⇧P put it in this section, or take it out · [ ] back, on 5 seconds · T tuner · H chord sound on click · L light or dark · , settings · ? all keys.
 
 - **Song**: space play · ← → chord · ↑ ↓ shape · 1–8 beats · ⌥← ⌥→ move · D duplicate · R replace with the chord in hand · ⌫ remove · S add a section · N new song
 - **Finding a chord**: A type a chord · ↵ put it in the song · ⇧↑ ⇧↓ root · ⇧← ⇧→ along the list · E all shapes of the chord · V saved · F favorite · B edit the shape

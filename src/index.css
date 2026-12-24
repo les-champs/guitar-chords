@@ -334,6 +334,29 @@ input.text:focus { box-shadow: var(--lcd-shadow), 0 0 0 2px var(--lcd-dim); }
 .sheet-text:focus { background: var(--lcd-hi); box-shadow: 0 0 0 1px var(--lcd-dim); }
 .sheet-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; padding-top: 12px; border-top: 1px solid var(--lcd-faint); }
 
+/* ── Song: its recordings, in a section or under the sheet ── */
+.takes { flex: none; max-height: 110px; overflow-y: auto; padding: 5px 8px; display: flex; flex-direction: column; gap: 2px; }
+.sec-takes { position: relative; }
+.sec-takes:not(:empty) { margin-top: 4px; }
+.take { position: relative; display: flex; align-items: center; gap: 8px; height: 32px; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.take.lifted { opacity: 0.35; }
+.take-grip { flex: none; display: flex; align-items: center; height: 24px; margin-right: -4px; color: var(--lcd-dim); touch-action: none; }
+.take audio { display: none; }
+.take.on .chip:first-of-type { color: var(--lcd-ink); border-color: var(--lcd-dim); }
+.take-name { flex: 0 1 200px; height: 24px; padding: 0 5px; border: 0; border-radius: 4px; background: transparent; color: var(--lcd-ink); font-size: 13px; outline: none; text-overflow: ellipsis; }
+.take-name:hover { background: var(--lcd-hi); }
+.take-name:focus { background: var(--lcd-hi); box-shadow: 0 0 0 1px var(--lcd-dim); }
+.take-time { flex: none; font-size: 12px; color: var(--lcd-dim); min-width: 88px; text-align: right; }
+.take-bar { appearance: none; -webkit-appearance: none; flex: 1 1 120px; height: 24px; margin: 0; background: linear-gradient(var(--lcd-dim), var(--lcd-dim)) 0 50% / 0 4px no-repeat, linear-gradient(var(--lcd-faint), var(--lcd-faint)) 0 50% / 100% 4px no-repeat; cursor: pointer; }
+.take-bar::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 16px; border-radius: 3px; background: var(--lcd-ink); }
+.take-bar::-moz-range-thumb { width: 8px; height: 16px; border: 0; border-radius: 3px; background: var(--lcd-ink); }
+/* Audio being dragged: this is where it goes. */
+.take-before::before, .take-end::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--lamp); box-shadow: 0 0 7px var(--glow); z-index: 3; pointer-events: none; }
+.take-before::before { top: -2px; }
+.take-end::after { bottom: -2px; }
+.take-loose { outline: 3px solid var(--lamp); outline-offset: -1px; border-radius: var(--r); }
+.screen.dropping { outline: 3px solid var(--lamp); outline-offset: -3px; }
+
 /* ── Finding a chord: roots, types, shapes ── */
 .source-head { display: flex; gap: 6px; flex: none; }
 .source-head .select, .source-head .entry { flex: 1 1 0; }
@@ -525,7 +548,7 @@ input.text:focus { box-shadow: var(--lcd-shadow), 0 0 0 2px var(--lcd-dim); }
   :root, :root[data-theme='light'] { color-scheme: light; --lcd: #fff; --lcd-ink: #000; --lcd-dim: #444; --lcd-faint: #bbb; --lamp: #000; --lamp-text: #000; --root: #000; --root-bar: none; --bars: transparent; }
   html, body, #root { height: auto; }
   body { background: #fff; color: #000; }
-  .left, .panel, .neck, .keys, .song-head, .sheet-add, .sec-tools, .toasts, .backdrop, .tile-edge { display: none !important; }
+  .left, .panel, .neck, .takes, .sec-takes, .keys, .song-head, .sheet-add, .sec-tools, .toasts, .backdrop, .tile-edge { display: none !important; }
   .app { display: block; height: auto; padding: 0; }
   .screen { display: block; padding: 0; background: none; box-shadow: none; }
   .sheet { overflow: visible; padding: 0; box-shadow: none; background: none; }

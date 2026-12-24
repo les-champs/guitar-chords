@@ -107,7 +107,20 @@ export async function restoreSong(s: Song) {
 
 export async function duplicateSong(s: Song): Promise<number> {
   const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = s
-  return addSong({ ...rest, title: s.title.trim() ? `${s.title.trim()} copy` : '', sections: s.sections.map((x) => ({ ...x, id: newId() })) })
+  return db.transaction('rw', db.songs, db.recordings, async () => {
+    const copy = await addSong({ ...rest, title: s.title.trim() ? `${s.title.trim()} copy` : '', sections: s.sections.map((x) => ({ ...x, id: newId() })) })
+    const recordings = await db.recordings.where('song').equals(s.id!).toArray()
+    const ids = await db.recordings.bulkAdd(recordings.map(({ id: _r, ...r }) => ({ ...r, song: copy })), { allKeys: true })
+    // Its sections hold the copies, not the first song's recordings.
+    const now = new Map(recordings.map((r, i) => [r.id!, ids[i]]))
+    await db.songs
+      .where('id')
+      .equals(copy)
+      .modify((c) => {
+        for (const x of c.sections) if (x.takes) x.takes = x.takes.flatMap((t) => now.get(t) ?? [])
+      })
+    return copy
+  })
 }
 
 /**
@@ -115,12 +128,13 @@ export async function duplicateSong(s: Song): Promise<number> {
  * was. Also run after restoring a backup from before songs existed. Returns how many were copied.
  */
 export async function moveNotebookIn(now = Date.now()): Promise<number> {
-  return db.transaction('rw', db.saved, db.songs, async () => {
+  return db.transaction('rw', db.saved, db.songs, db.recordings, async () => {
     const left = (await db.saved.orderBy('order').toArray()).filter((s) => s.kind !== 'chord' && !s.moved)
     // The list goes by last edited: a millisecond apart keeps your order.
     const songs = left.map((s, i) => songFromSaved(s, now - i)).filter((s) => s != null)
     if (songs.length) {
-      const blank = (await db.songs.toArray()).filter((s) => isEmpty(s) && !s.title && !s.note && s.sections.every((x) => !x.lyrics))
+      const recorded = new Set((await db.recordings.toArray()).map((r) => r.song))
+      const blank = (await db.songs.toArray()).filter((s) => isEmpty(s) && !recorded.has(s.id!) && !s.title && !s.note && s.sections.every((x) => !x.lyrics))
       await db.songs.bulkDelete(blank.map((s) => s.id!))
       await db.songs.bulkAdd(songs)
     }

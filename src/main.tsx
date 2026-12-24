@@ -6,6 +6,7 @@ import '@fontsource/dm-mono/500.css'
 import './index.css'
 import App from './App.tsx'
 import { loadGuitar } from './lib/audio/recordings'
+import { tidyRecordings } from './lib/recordings'
 import { ensureSong, moveNotebookIn } from './lib/songs'
 import { loadUserChords } from './lib/userChords'
 
@@ -18,6 +19,7 @@ async function begin() {
   try {
     await moveNotebookIn()
     await ensureSong()
+    await tidyRecordings()
   } catch (e) {
     console.error('Songs could not be opened', e)
   }

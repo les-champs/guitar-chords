@@ -28,6 +28,8 @@ export interface Section {
   /** Times it's played before moving on (absent: once). */
   repeat?: number
   lyrics?: string
+  /** Recordings that sit in this section, in order (their ids). One in no section belongs to the song as a whole. */
+  takes?: number[]
 }
 
 export interface Song {
@@ -135,11 +137,33 @@ export interface Shelved {
   createdAt: number
 }
 
+/** A voice memo or other audio file kept with a song. */
+export interface Recording {
+  id?: number
+  song: number
+  /** Where its sound is, in `audio` (a duplicated song shares it). */
+  audio: number
+  name: string
+  /** "audio/mp4". */
+  type: string
+  /** 0 when the file doesn't say. */
+  seconds: number
+  createdAt: number
+}
+
+/** The sound itself, as the file had it. */
+export interface Sound {
+  id?: number
+  bytes: ArrayBuffer
+}
+
 class FretDB extends Dexie {
   songs!: Table<Song, number>
   saved!: Table<Saved, number>
   chordTypes!: Table<ChordType, string>
   shelf!: Table<Shelved, number>
+  recordings!: Table<Recording, number>
+  audio!: Table<Sound, number>
   constructor() {
     super('fret')
     // Version 1 held the learning features (since removed). Its tables stay so existing
@@ -153,6 +177,7 @@ class FretDB extends Dexie {
     this.version(3).stores({ chordTypes: 'id' })
     this.version(4).stores({ shelf: '++id, kind, order' })
     this.version(5).stores({ songs: '++id, updatedAt' })
+    this.version(6).stores({ recordings: '++id, song', audio: '++id' })
   }
 }
 
@@ -170,11 +195,32 @@ export interface Backup {
   chordTypes?: ChordType[]
   /** Favourite and custom chord shapes (backups made before them have none). */
   shelf?: Shelved[]
+  /** Recordings, and their sound as base64 (backups made before them have none). */
+  recordings?: Recording[]
+  audio?: { id: number; data: string }[]
+}
+
+function toBase64(bytes: ArrayBuffer): string {
+  const b = new Uint8Array(bytes)
+  let s = ''
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+function fromBase64(data: string): ArrayBuffer {
+  const s = atob(data)
+  const b = new Uint8Array(s.length)
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i)
+  return b.buffer
 }
 
 export async function exportAll(): Promise<Backup> {
   const [songs, saved, chordTypes, shelf] = await Promise.all([db.songs.toArray(), db.saved.toArray(), db.chordTypes.toArray(), db.shelf.toArray()])
-  return { app: 'fret', version: 1, exportedAt: Date.now(), songs, saved, chordTypes, shelf }
+  const ids = new Set(songs.map((s) => s.id))
+  const recordings = (await db.recordings.toArray()).filter((r) => ids.has(r.song))
+  const sounds = await db.audio.bulkGet([...new Set(recordings.map((r) => r.audio))])
+  const audio = sounds.flatMap((a) => (a ? [{ id: a.id!, data: toBase64(a.bytes) }] : []))
+  return { app: 'fret', version: 1, exportedAt: Date.now(), songs, saved, chordTypes, shelf, recordings, audio }
 }
 
 /**
@@ -184,10 +230,20 @@ export async function exportAll(): Promise<Backup> {
 export async function importAll(data: unknown) {
   const b = data as Partial<Backup>
   if (b?.app !== 'fret') throw new Error('This file is not a backup from here.')
-  await db.transaction('rw', [db.songs, db.saved, db.chordTypes, db.shelf], async () => {
-    if (Array.isArray(b.songs)) {
+  const { songs, recordings } = b
+  const sounds = Array.isArray(recordings) ? (b.audio ?? []).map((a) => ({ id: a.id, bytes: fromBase64(a.data) })) : []
+  await db.transaction('rw', [db.songs, db.saved, db.chordTypes, db.shelf, db.recordings, db.audio], async () => {
+    if (Array.isArray(songs)) {
+      const before = await db.songs.toArray()
       await db.songs.clear()
-      await db.songs.bulkPut(b.songs)
+      await db.songs.bulkPut(songs)
+      if (!Array.isArray(recordings)) await keepRecorded(before, songs)
+    }
+    if (Array.isArray(recordings)) {
+      await db.recordings.clear()
+      await db.audio.clear()
+      await db.audio.bulkPut(sounds)
+      await db.recordings.bulkPut(recordings)
     }
     if (Array.isArray(b.saved)) {
       await db.saved.clear()
@@ -202,4 +258,17 @@ export async function importAll(data: unknown) {
       await db.shelf.bulkPut(b.shelf)
     }
   })
+}
+
+/**
+ * After restoring songs from a backup made before recordings: a song that has recordings but isn't in the
+ * backup stays, under a new number, or its recordings would end up with whichever song has its old one.
+ */
+async function keepRecorded(before: Song[], restored: Song[]) {
+  const recorded = new Set((await db.recordings.toArray()).map((r) => r.song))
+  for (const { id, ...song } of before) {
+    if (!recorded.has(id!) || restored.some((s) => s.id === id && s.createdAt === song.createdAt)) continue
+    const now = await db.songs.add(song)
+    await db.recordings.where('song').equals(id!).modify({ song: now })
+  }
 }

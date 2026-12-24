@@ -44,6 +44,10 @@ const KEYS: { group: string; keys: [string, string][] }[] = [
     group: 'Anytime',
     keys: [
       ['⌘Z  ⇧⌘Z', 'Undo, redo'],
+      ['M', 'Add audio'],
+      ['P', 'Play or pause a recording'],
+      ['⇧P', 'Put it in this section, or take it out'],
+      ['[  ]', 'Back, on 5 seconds'],
       ['T', 'Tuner'],
       ['H', 'Chord sound on click'],
       ['L', 'Light or dark'],

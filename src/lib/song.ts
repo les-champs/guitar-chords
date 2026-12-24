@@ -151,6 +151,35 @@ export function moveSection(s: Song, id: string, dir: 1 | -1): Song {
   return { ...s, sections }
 }
 
+/** Another section just like it. Its recordings stay with the first: each is in one place. */
+export const copySection = (x: Section): Section => ({ ...x, id: newId(), takes: undefined })
+
+// ── Recordings in the song ──
+
+/** In a section, before another recording there or (null) after the last. */
+export interface TakePlace {
+  section: string
+  before: number | null
+}
+
+/** Which section a recording is in, if any. */
+export const takeSection = (s: Song, id: number): Section | undefined => s.sections.find((x) => x.takes?.includes(id))
+
+/** Put a recording somewhere in the song, or (null) back with the song as a whole. */
+export function placeTake(s: Song, id: number, to: TakePlace | null): Song {
+  if (to?.before === id) return s
+  const sections = s.sections.map((x) => {
+    const was = x.takes ?? []
+    const takes = was.filter((t) => t !== id)
+    if (x.id === to?.section) {
+      const i = to.before == null ? -1 : takes.indexOf(to.before)
+      takes.splice(i < 0 ? takes.length : i, 0, id)
+    }
+    return takes.join() === was.join() ? x : { ...x, takes }
+  })
+  return sections.some((x, i) => x !== s.sections[i]) ? { ...s, sections } : s
+}
+
 // ── Moving the whole song ──
 
 /** A chord moved up by some semitones (down when negative). */

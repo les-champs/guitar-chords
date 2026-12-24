@@ -7,15 +7,16 @@ import { SongList, SongScreen } from './components/SongView'
 import { Toasts } from './components/Toasts'
 import { Tuner } from './components/Tuner'
 import { pick, strum } from './lib/audio/synth'
-import { backupReminder } from './lib/backup'
+import { backupReminder, requestPersist } from './lib/backup'
 import { buildInfo, EMPTY_SHAPE, MAX_START, refret, ROWS, shapeFrom } from './lib/builder'
 import type { Shelved, Song, SongChord } from './lib/db'
 import { fretWindow } from './lib/display'
 import { shapeGroups, stepRoot, stepShape, warmUp, withHand, type FinderMode, type FoundShape } from './lib/finder'
 import { asSongChord, hear, setHearing, shapesFor, type Hand } from './lib/hand'
 import { readPlace, START, type Place } from './lib/place'
+import { addFile, useRecordings } from './lib/recordings'
 import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
-import { changeChord, chordAt, fixCursor, insertChords, isEmpty, moveCapo, songKey, songTitle, songTuning, type Cursor } from './lib/song'
+import { changeChord, chordAt, fixCursor, insertChords, isEmpty, moveCapo, songKey, songTitle, songTuning, type Cursor, type TakePlace } from './lib/song'
 import { addSong, deleteSong, duplicateSong, editSong, redoSong, restoreSong, undoSong, useSongs, type EditOptions } from './lib/songs'
 import { chordFromId, chordId, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
 import { spellIn, type Key } from './lib/theory/key'
@@ -24,6 +25,7 @@ import { STANDARD, tuningById } from './lib/theory/tunings'
 import { formatFrets, parseFrets, voicingNotes } from './lib/theory/voicings'
 import { showTheme } from './lib/theme'
 import { showToast } from './lib/toast'
+import { useFileDrop } from './lib/useFileDrop'
 import { typingIn, useKeys } from './lib/useKeys'
 import { useStoredState } from './lib/useStoredState'
 import { addChordType, removeChordType, restoreChordType, useUserChords } from './lib/userChords'
@@ -65,6 +67,7 @@ function Studio({ songs }: { songs: Song[] }) {
   }
   const [dialog, setDialog] = useState<'keys' | 'settings' | 'tuner' | null>(null)
   const shelf = useShelf()
+  const recordings = useRecordings()
   const { types: chordTypes, version: userVersion } = useUserChords(shelf)
   const { edit: editing, mode } = place
   const { lefty } = settings
@@ -100,7 +103,7 @@ function Studio({ songs }: { songs: Song[] }) {
   }
   const newSong = async () => {
     // A blank one is as good as new.
-    const blank = songs.find((s) => isEmpty(s) && !s.title && !s.note && s.sections.length === 1 && !s.sections[0].lyrics)
+    const blank = songs.find((s) => isEmpty(s) && !recordings?.some((r) => r.song === s.id) && !s.title && !s.note && s.sections.length === 1 && !s.sections[0].lyrics)
     const id = blank?.id ?? (await addSong())
     closeEditor()
     update({ song: id, section: null, at: -1 })
@@ -129,6 +132,22 @@ function Studio({ songs }: { songs: Song[] }) {
     const [first] = chords
     hear(first.frets, tuningById(first.tuning) ?? STANDARD, song.capo)
   }
+
+  // ── Its recordings ──
+  const addFiles = async (files: File[], to: TakePlace | null = null) => {
+    const wrong: string[] = []
+    for (const f of files) {
+      try {
+        await addFile(song.id!, f, to, cursor)
+      } catch (e) {
+        wrong.push(e instanceof Error ? e.message : String(e))
+      }
+    }
+    if (wrong.length) showToast(wrong.join(' '))
+    if (files.length > wrong.length) void requestPersist()
+  }
+  const dropping = useFileDrop((files, to) => void addFiles(files, to))
+  const songRecordings = useMemo(() => (recordings ?? []).filter((r) => r.song === song.id), [recordings, song.id])
 
   // ── The chord in hand ──
   const chord: Chord = useMemo(() => spellIn(chordFromId(place.chord) ?? makeChord(7, 'maj'), key), [place.chord, key, userVersion]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,7 +325,7 @@ function Studio({ songs }: { songs: Song[] }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const made = [...songs.filter((s) => !isEmpty(s)), ...(shelf ?? []), ...chordTypes].map((x) => x.createdAt)
+  const made = [...songs.filter((s) => !isEmpty(s)), ...(shelf ?? []), ...chordTypes, ...(recordings ?? [])].map((x) => x.createdAt)
   const overdue = backupReminder(made.length ? Math.min(...made) : undefined)
 
   return (
@@ -341,6 +360,9 @@ function Studio({ songs }: { songs: Song[] }) {
         onTuning={editing ? retuneBuild : pickTuning}
         onTuner={() => setDialog('tuner')}
         lefty={lefty}
+        recordings={songRecordings}
+        onFiles={(files) => void addFiles(files)}
+        dropping={dropping}
         neck={editing ? <Neck frets={buildFrets} info={build} tuning={tuning} lefty={lefty} onFrets={setBuild} /> : undefined}
       />
 

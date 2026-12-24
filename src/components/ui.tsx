@@ -10,14 +10,17 @@ const ICONS = {
   down: 'm6 9.5 6 6 6-6',
   minus: 'M6 12h12',
   plus: 'M12 6v12M6 12h12',
+  play: 'M8 5.5v13l10-6.500Z',
+  pause: 'M8 6v12M16 6v12',
   close: 'm7 7 10 10M17 7 7 17',
   heart: 'M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.400-7.500 10-7.500 10Z',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 } as const
 
 export function Icon({ name, size = 18, fill }: { name: keyof typeof ICONS; size?: number; fill?: boolean }) {
   return (
     <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <path d={ICONS[name]} fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={name === 'more' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={ICONS[name]} fill={fill ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={name === 'more' || name === 'grip' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

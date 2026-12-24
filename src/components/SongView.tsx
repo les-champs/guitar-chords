@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Section, Song, SongChord } from '../lib/db'
+import type { Recording, Section, Song, SongChord } from '../lib/db'
 import { hear } from '../lib/hand'
 import { audioContext } from '../lib/audio/synth'
 import { scrollToCurrent } from '../lib/display'
@@ -12,6 +12,7 @@ import {
   chartText,
   chordAt,
   chordOf,
+  copySection,
   editSection,
   insertChords,
   lengthsFor,
@@ -19,9 +20,9 @@ import {
   maxBeats,
   moveChord,
   moveSection,
-  newId,
   newSection,
   nextSectionName,
+  placeTake,
   removeChord,
   removeSection,
   rowsOf,
@@ -31,6 +32,7 @@ import {
   songTitle,
   songTuning,
   stepCursor,
+  takeSection,
   timelineOf,
   transpose,
   tuningOf,
@@ -44,10 +46,12 @@ import { mod12, pretty } from '../lib/theory/notes'
 import { tuningById, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { formatFrets, voicingNotes } from '../lib/theory/voicings'
 import { showToast } from '../lib/toast'
+import { useDeck, type Deck } from '../lib/useDeck'
 import { useKeys } from '../lib/useKeys'
 import { usePlayer } from '../lib/usePlayer'
 import { ChordDiagram } from './ChordDiagram'
 import { TunerKey, TuningSelect } from './Finder'
+import { AddAudio, Takes } from './Recordings'
 import { Field, Icon, Stepper } from './ui'
 
 // ── Left panel ──
@@ -117,11 +121,16 @@ interface ScreenProps {
   onTuning: (id: string) => void
   onTuner: () => void
   lefty: boolean
+  /** This song's recordings. */
+  recordings: Recording[]
+  onFiles: (files: File[]) => void
+  /** Audio files are being dragged over the page. */
+  dropping: boolean
   /** While a shape is being edited: the neck, under the sheet. The editor has the keyboard then. */
   neck?: React.ReactNode
 }
 
-export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tuning, onTuning, onTuner, lefty, neck }: ScreenProps) {
+export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tuning, onTuning, onTuner, lefty, recordings, onFiles, dropping, neck }: ScreenProps) {
   const key = useMemo(() => songKey(song), [song])
   const picked = chordAt(song, cursor)
   const usual = songTuning(song)
@@ -208,6 +217,17 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
     edit(f, options)
     if (picked) onTake(chordAt(f(song), cursor)!)
   }
+  // Its recordings: the ones in each section, and the rest under the sheet.
+  const [placed, loose] = useMemo(() => {
+    const byId = new Map(recordings.map((r) => [r.id!, r]))
+    const placed = new Map(song.sections.map((x) => [x.id, (x.takes ?? []).flatMap((id) => byId.get(id) ?? [])]))
+    return [placed, recordings.filter((r) => !takeSection(song, r.id!))]
+  }, [recordings, song])
+  const deck = useDeck(
+    [...[...placed.values()].flat(), ...loose],
+    (id, to) => edit((s) => placeTake(s, id, to)),
+    (id) => edit((s) => placeTake(s, id, takeSection(s, id)?.id === cursor.section ? null : { section: cursor.section, before: null })),
+  )
   const shiftKey = (d: number) => recast((s) => transpose(s, d), { tag: 'key' })
 
   useKeys((k, e) => {
@@ -240,7 +260,7 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
   }, [seeKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className={`mod screen${neck ? ' editing' : ''}`} aria-label="Song">
+    <section className={`mod screen${neck ? ' editing' : ''}${dropping ? ' dropping' : ''}`} aria-label="Song">
       <div className="song-head">
         <Field key={song.id} className="song-title" value={song.title} onSave={(title) => edit((s) => ({ ...s, title }), { tag: 'title' })} placeholder="Untitled" label="Song title" />
         <Stepper label="Key" down="Transpose down" up="Transpose up" onDown={() => shiftKey(-1)} onUp={() => shiftKey(1)} atMin={!key} atMax={!key}>
@@ -263,6 +283,8 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
           <SheetSection
             key={sec.id}
             section={sec}
+            takes={placed.get(sec.id)!}
+            deck={deck}
             first={i === 0}
             last={i === song.sections.length - 1}
             only={song.sections.length === 1}
@@ -287,6 +309,7 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
         <Field key={`note-${song.id}`} lines className="sheet-text sheet-note" value={song.note} onSave={(note) => edit((s) => ({ ...s, note }), { tag: 'note' })} placeholder="Notes" label="Notes" />
       </div>
       {neck}
+      <Takes key={`takes-${song.id}`} list={loose} deck={deck} />
 
       <div className="keys">
         <span className="group" role="group" aria-label="Length in beats">
@@ -300,6 +323,7 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
           </span>
         </span>
         <span className="gap" />
+        <AddAudio onFiles={onFiles} />
         <TunerKey onClick={onTuner} />
       </div>
     </section>
@@ -387,6 +411,9 @@ function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo:
 
 interface SectionProps {
   section: Section
+  /** The recordings in it. */
+  takes: Recording[]
+  deck: Deck
   first: boolean
   last: boolean
   only: boolean
@@ -423,7 +450,7 @@ const showDrop = (c: Cursor | null) => {
   else (document.querySelector(`[data-tile="${c.section}:0"]`) ?? document.querySelector(`[data-sec="${c.section}"] .bars`))?.classList.add('drop-before')
 }
 
-function SheetSection({ section, first, last, only, song, usual, cursor, now, lefty, edit, onSelect, onMove, onCursor }: SectionProps) {
+function SheetSection({ section, takes, deck, first, last, only, song, usual, cursor, now, lefty, edit, onSelect, onMove, onCursor }: SectionProps) {
   const { id, chords } = section
   // While you pull a chord's edge: its length so far.
   const [pull, setPull] = useState<{ i: number; beats: number } | null>(null)
@@ -513,7 +540,7 @@ function SheetSection({ section, first, last, only, song, usual, cursor, now, le
               className="chip"
               hidden={!chords.length}
               onClick={() => {
-                const copy = { ...section, id: newId() }
+                const copy = copySection(section)
                 onCursor({ section: copy.id, at: copy.chords.length - 1 })
                 edit((s) => addSection(s, copy, id))
               }}
@@ -575,6 +602,7 @@ function SheetSection({ section, first, last, only, song, usual, cursor, now, le
           })}
         </div>
       ))}
+      <Takes list={takes} deck={deck} section={id} />
       <Field lines className="sheet-text" value={section.lyrics ?? ''} onSave={(lyrics) => edit((s) => editSection(s, id, { lyrics }), { tag: `lyrics:${id}` })} placeholder="Lyrics" label={`${section.name} lyrics`} />
     </section>
   )

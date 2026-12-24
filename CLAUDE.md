@@ -60,6 +60,7 @@ One rule everywhere: **click anything to hear it (it's then "in hand"); ↵, or 
 
 - `src/lib/song.ts`: everything you can do to a song, as pure functions (`insertChords`, `moveChord`, `transpose`, `moveCapo`, `rowsOf` …). New song features start here, with a test.
 - `src/lib/songs.ts`: saving songs (table `songs`), undo and redo, and copying the old notebook in. `oldNotebook.ts` reads the old entries.
+- `src/lib/recordings.ts` + `src/components/Recordings.tsx`: audio files kept with a song (tables `recordings`, the list, and `audio`, the bytes). Where one sits in the song is `Section.takes` (ids, changed with `placeTake`); in no section, it's shown under the sheet. `useFileDrop.ts`: dropping files on the page. `takeDrop.ts`: where a dragged one lands. `useDeck.ts`: playing them, and their keys.
 - `src/lib/finder.ts`: which shapes are on show (`FinderMode`: `chord`, `root`, `saved`) and stepping through them. `src/components/Finder.tsx`: its roots, shape list and tuning menu, used by `ChordPanel`.
 - `src/lib/hand.ts`: the chord in hand, and `shapesFor` (which shapes are offered, in which order).
 - `src/lib/usePlayer.ts` + `src/lib/audio/metronome.ts`: playing in time. `synth.ts`: the sound, from `recordings.ts` (a real guitar, `src/assets/guitar`), with `pluck.ts` as the stand-in until they load. `pitch.ts`, `mic.ts`: the tuner.
@@ -73,6 +74,8 @@ One rule everywhere: **click anything to hear it (it's then "in hand"); ↵, or 
 
 - **Saved data**: never change an existing Dexie version; add a new version with an upgrade. Every table must be included in backups, and restoring an older backup must leave newer tables alone.
 - **The old notebook** (table `saved`) was copied into `songs` once; copied entries are marked `moved`. Never delete or change them: they're the owner's safety copy.
+- **Recordings in sections**: `takes` can name one that's gone (removed, or an undone step), so always look ids up; removing it leaves the id, so Undo puts it back in its place. A recording is in one section at most: copying a section drops them (`copySection`), copying a song renumbers them.
+- **Recordings**: removing one, or its song, leaves its bytes until the page next opens (`tidyRecordings`), so Undo works; a duplicated song shares them. Don't delete bytes anywhere else. A song with only a recording is not blank. Bytes are kept as an ArrayBuffer (safer than a Blob in Safari) and loaded before you press play, because Safari only starts sound during the press.
 - **Exact shapes**: a song keeps each chord as chord id, name, exact `frets` and `tuning`. Never swap in another shape or go back to storing typed text. `transpose` keeps the original in `home`, so going back is exact; `changeChord` drops it.
 - **Change songs only through `editSong`** (it reads and writes in one go, so quick edits can't lose each other, and it feeds undo). Pass the same `tag` for edits that should undo together (typing, capo, flipping shapes).
 - **The screen lags the database** a little: when adding, use `place.section`/`place.at`, not the clamped `cursor`, or quick presses land in the wrong order.

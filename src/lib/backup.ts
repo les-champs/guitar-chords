@@ -1,5 +1,5 @@
 import { dayKey } from './day'
-import { exportAll, importAll } from './db'
+import { exportAll, importAll, type Backup } from './db'
 import { readLocal, writeLocal } from './local'
 import { ensureSong, moveNotebookIn } from './songs'
 import { moveCustomsOut } from './userChords'
@@ -7,15 +7,23 @@ import { moveCustomsOut } from './userChords'
 const LAST_BACKUP = 'last-backup'
 export const BACKUP_REMINDER_DAYS = 7
 
+export function backupFile(data: Backup): Blob {
+  // One piece per recording: all of them in one string can be more than a browser allows.
+  const { audio = [], ...rest } = data
+  const sounds = audio.map((a, i) => `${i ? ',' : ''}\n${JSON.stringify(a)}`)
+  return new Blob([JSON.stringify(rest, null, 1).slice(0, -2), ',\n "audio": [', ...sounds, ']\n}'], { type: 'application/json' })
+}
+
 /** Download everything as a JSON file and remember when. */
 export async function downloadBackup() {
   const data = await exportAll()
-  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })
+  const blob = backupFile(data)
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = `songwriter-backup-${dayKey()}.json`
   a.click()
-  URL.revokeObjectURL(a.href)
+  // A big one takes a while to save.
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
   writeLocal(LAST_BACKUP, Date.now())
 }
 
