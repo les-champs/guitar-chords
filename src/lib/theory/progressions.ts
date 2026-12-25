@@ -1,5 +1,5 @@
 import { LIBRARY } from '../../data/progressions'
-import { chordName, findQuality, makeChord, parseChord, withBass, type Chord } from './chords'
+import { chordName, findQuality, makeChord, withBass, type Chord } from './chords'
 import { easyShape } from './library'
 import { MAJOR_ROOT_NAMES, MINOR_ROOT_NAMES, mod12, spell } from './notes'
 import type { Voicing } from './voicings'
@@ -229,21 +229,4 @@ export function fingeringsWith(shapesAt: (capo: number) => Chord[], maxCapo = 7)
     out.push({ capo, shapes, voicings, effort })
   }
   return out.sort((a, b) => a.effort - b.effort)
-}
-
-function splitTokens(q: string): string[] {
-  return q
-    .replace(/[|,]/g, ' ')
-    .replace(/\s[–—-]\s/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-}
-
-/** Chords typed in a row ("C G Am F"), or null if the text isn't all chord names. */
-export function parseChordList(q: string): Chord[] | null {
-  const toks = splitTokens(q)
-  if (toks.length < 2) return null
-  const out = toks.map((t) => parseChord(t))
-  return out.every(Boolean) ? (out as Chord[]) : null
 }

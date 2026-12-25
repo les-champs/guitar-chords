@@ -12,6 +12,9 @@ export interface Key {
 /** "G", "Em". */
 export const keyLabel = (k: Key) => (k.minor ? `${MINOR_ROOT_NAMES[mod12(k.pc)]}m` : MAJOR_ROOT_NAMES[mod12(k.pc)])
 
+/** Whether the key's black notes are written as flats: E♭ in C minor, D♯ in E. */
+export const inFlats = (k: Key) => keyLabel(k).includes('b') || [5, 10, 3, 8].includes(mod12(k.pc + (k.minor ? 3 : 0)))
+
 /** Numerals count from the tonic's major scale, as in the progression library: A minor's C is bIII. */
 const IN_KEY = {
   major: {

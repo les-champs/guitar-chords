@@ -1,6 +1,6 @@
 import { midiToFreq } from '../theory/notes'
 import { pluck } from './pluck'
-import { recordingFor } from './recordings'
+import { guitar, piano } from './recordings'
 
 /**
  * Plays chords and single notes through the speakers: recordings of a real guitar, or a synthesised
@@ -81,11 +81,11 @@ function damp(string: number, when: number) {
   ringing.delete(string)
 }
 
-function playOn(string: number, midi: number, when: number, volume: number) {
+function playOn(string: number, midi: number, when: number, volume: number, from = guitar) {
   const c = audioContext()
   damp(string, when)
   const src = c.createBufferSource()
-  const real = recordingFor(midi)
+  const real = from.note(midi)
   src.buffer = real?.buffer ?? bufferFor(midi)
   if (real) src.playbackRate.value = real.rate
   const gain = c.createGain()
@@ -132,6 +132,45 @@ export function strum(notes: (number | null)[], how: Strum = 'down', at?: number
 export function pick(midi: number, string = 99) {
   const c = audioContext()
   playOn(string, midi, c.currentTime + 0.01, 0.32)
+}
+
+// ── Piano ──
+
+/** The piano's notes share the list of what's ringing with the strings, further up. */
+const KEYS = 100
+const TUNE = 200
+
+/** Play notes together, as a hand does; whatever was ringing stops. */
+export function press(notes: number[], at?: number) {
+  void piano.load()
+  const c = audioContext()
+  const start = at ?? c.currentTime + 0.02
+  for (const s of [...ringing.keys()]) if (s < KEYS || s >= KEYS + notes.length) damp(s, start)
+  // The bass a little under the rest; never quite at once, or it sounds like a machine.
+  notes.forEach((midi, i) => playOn(KEYS + i, midi, start + i * 0.006, 0.27, piano))
+}
+
+/** Play a tune, a note at a time. `onNote` says which one is heard (null: it's over). Returns a stop. */
+export function playTune(notes: { midi: number; start: number; length: number }[], onNote: (i: number | null) => void): () => void {
+  void piano.load()
+  const c = audioContext()
+  const begin = c.currentTime + 0.08
+  const timers: ReturnType<typeof setTimeout>[] = []
+  const at = (seconds: number, f: () => void) => timers.push(setTimeout(f, Math.max(0, seconds) * 1000))
+  notes.forEach((n, i) => {
+    // Booked just ahead, so stopping leaves nothing waiting to sound.
+    at(n.start, () => {
+      playOn(TUNE, n.midi, Math.max(c.currentTime, begin + n.start), 0.36, piano)
+      onNote(i)
+    })
+    at(n.start + n.length, () => damp(TUNE, Math.max(c.currentTime, begin + n.start + n.length)))
+  })
+  const last = notes[notes.length - 1]
+  at(last.start + last.length + 0.15, () => onNote(null))
+  return () => {
+    timers.forEach(clearTimeout)
+    damp(TUNE, c.currentTime)
+  }
 }
 
 /** Let everything ring out quickly. */

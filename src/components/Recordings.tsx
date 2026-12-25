@@ -10,7 +10,7 @@ import { useKeys } from '../lib/useKeys'
 import { Field, Icon } from './ui'
 
 /** The recordings in one place: a section, or under the sheet (those of the song as a whole). */
-export function Takes({ list, deck, section }: { list: Recording[]; deck: Deck; section?: string }) {
+export function Takes({ list, deck, section, writing, onWrite }: { list: Recording[]; deck: Deck; section?: string; writing: number | null; onWrite: (id: number) => void }) {
   if (!list.length && !section) return null
   const { players } = deck
   return (
@@ -26,6 +26,8 @@ export function Takes({ list, deck, section }: { list: Recording[]; deck: Deck; 
           onToggle={() => deck.toggle(players.get(r.id!))}
           onPlay={() => deck.onPlay(r.id!)}
           onPlace={(to) => deck.onPlace(r.id!, to)}
+          writing={writing === r.id}
+          onWrite={() => onWrite(r.id!)}
         />
       ))}
     </div>
@@ -38,9 +40,12 @@ interface TakeProps {
   onToggle: () => void
   onPlay: () => void
   onPlace: (to: TakePlace | null) => void
+  /** Its tune is being worked out. */
+  writing: boolean
+  onWrite: () => void
 }
 
-function Take({ recording: r, onPlayer, onToggle, onPlay, onPlace }: TakeProps) {
+function Take({ recording: r, onPlayer, onToggle, onPlay, onPlace, writing, onWrite }: TakeProps) {
   const audio = useRef<HTMLAudioElement>(null)
   const [url, setUrl] = useState<string>()
   const [playing, setPlaying] = useState(false)
@@ -137,6 +142,9 @@ function Take({ recording: r, onPlayer, onToggle, onPlay, onPlace }: TakeProps) 
       <span className="mono take-time">
         {clockTime(at)} / {clockTime(seconds)}
       </span>
+      <button className="chip" aria-label={`Notes of the tune in ${name}`} disabled={!url || writing} onClick={onWrite}>
+        {writing ? 'Listening' : 'Notes'}
+      </button>
       <button
         className="chip"
         aria-label={`Remove ${name}`}

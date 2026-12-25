@@ -4,7 +4,7 @@ import { shelfTitle } from './shelf'
 import { chordFromId, chordId, chordName, makeChord, QUALITIES, type Chord } from './theory/chords'
 import { fitsKey, rootsInKey, spellIn, type Key } from './theory/key'
 import { voicingFrom, voicingsFor } from './theory/library'
-import { nativeShapes } from './theory/native'
+import { nativeShapes, slashChords } from './theory/native'
 import { tuningById, type Tuning } from './theory/tunings'
 import type { Voicing } from './theory/voicings'
 
@@ -54,7 +54,8 @@ export function chordsOn(root: number, tuning: Tuning, key: Key): Chord[] {
   const own = chordId(rootsInKey(key).find((r) => r.chord.root === root)!.chord)
   const native = nativeShapes(tuning).flatMap((s) => (s.chord.root === root ? [s.chord] : []))
   const nativeIds = new Set(native.map(chordId))
-  const all = new Map([...native, ...QUALITIES.map((q) => makeChord(root, q.id))].map((c) => [chordId(c), spellIn(c, key)]))
+  const slash = slashChords(tuning).filter((c) => c.root === root)
+  const all = new Map([...native, ...QUALITIES.map((q) => makeChord(root, q.id)), ...slash].map((c) => [chordId(c), spellIn(c, key)]))
   const place = (c: Chord) => {
     if (chordId(c) === own) return 0
     const fits = fitsKey(c, key)

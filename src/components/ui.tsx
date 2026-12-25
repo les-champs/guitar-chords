@@ -83,10 +83,12 @@ interface FieldProps {
   /** As wide as what's in it. */
   fit?: boolean
   onFocus?: () => void
+  /** Changes when the lines get taller or lower: it measures itself again. */
+  tall?: boolean
 }
 
 /** Text that saves as you type. Keeps its own copy while you're in it, so saving never moves the caret. */
-export function Field({ value, onSave, className, placeholder, label, lines, fit, onFocus }: FieldProps) {
+export function Field({ value, onSave, className, placeholder, label, lines, fit, onFocus, tall }: FieldProps) {
   const [text, setText] = useState(value)
   const el = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   // Changed from outside (undo, another song): show that, unless you're typing here.
@@ -96,9 +98,20 @@ export function Field({ value, onSave, className, placeholder, label, lines, fit
   useLayoutEffect(() => {
     const t = el.current
     if (!lines || !t) return
-    t.style.height = '0'
-    t.style.height = `${t.scrollHeight}px`
-  }, [text, lines])
+    const fit = () => {
+      t.style.height = '0'
+      t.style.height = `${t.scrollHeight}px`
+    }
+    fit()
+    // Narrower or wider (the window, a scrollbar): the lines break elsewhere.
+    let width = t.clientWidth
+    const size = new ResizeObserver(() => {
+      if (t.clientWidth !== width) fit()
+      width = t.clientWidth
+    })
+    size.observe(t)
+    return () => size.disconnect()
+  }, [text, lines, tall])
   const props = {
     ref: el,
     className,

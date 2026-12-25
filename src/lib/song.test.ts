@@ -141,6 +141,7 @@ describe('moving the song', () => {
   it('knows its key', () => {
     const s = song([ch('G'), ch('D'), ch('Em'), ch('C')])
     expect(keyLabel(songKey(s)!)).toBe('G')
+    expect(names(transpose(song([ch('Am'), ch('F'), ch('C'), ch('G')]), -4))).toBe('Fm Db Ab Eb')
     expect(keyLabel(songKey(transpose(s, 2))!)).toBe('A')
     expect(keyLabel(songKey(transpose({ ...s, key: { pc: 4, minor: true } }, 2))!)).toBe('F#m')
     expect(songKey(song([]))).toBeNull()
@@ -170,7 +171,7 @@ describe('time', () => {
     // The verse is a bar and a half: it fills its second bar before going round again.
     expect(all.steps.map((x) => [x.section, x.start])).toEqual([['s0', 0], ['s0', 4], ['s0', 8], ['s0', 12], ['s2', 16]])
     expect(all.beats).toBe(20)
-    expect(timelineOf(s, 's2')).toEqual({ steps: [{ section: 's2', at: 0, start: 0 }], beats: 4 })
+    expect(timelineOf(s, 's2')).toEqual({ steps: [{ section: 's2', at: 0, pass: 0, start: 0 }], beats: 4 })
   })
 })
 
@@ -187,6 +188,6 @@ describe('reading and sharing', () => {
     const s: Song = { ...song([ch('G', '320003'), ch('D', 'xx0232')]), title: 'Paper Boats', capo: 2 }
     s.sections[0].lyrics = 'Fold the morning'
     s.sections[0].repeat = 2
-    expect(chartText(s, 'G')).toBe('Paper Boats\nKey G · Capo 2\n\n[Verse] ×2\n| G | D |\nFold the morning\n\nG        320003\nD        xx0232\n')
+    expect(chartText(s, 'G')).toBe('Paper Boats\nKey G · Capo 2\n\n[Verse] ×2\n| G | D |\nG        D\nFold the morning\n\nG        320003\nD        xx0232\n')
   })
 })

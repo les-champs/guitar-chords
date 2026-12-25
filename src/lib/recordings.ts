@@ -76,14 +76,26 @@ export async function addFile(song: number, file: File, to: TakePlace | null = n
   } catch {
     throw new Error(`${file.name} can’t be played here.`)
   }
+  await keep({ song, name, type, seconds }, bytes, to, cursor, file.name)
+}
+
+/** Keep what you've just recorded, as the song's next take. Gives its id. */
+export async function addTake(song: number, sound: Blob, seconds: number, to: TakePlace | null, cursor?: Cursor): Promise<number> {
+  const names = (await db.recordings.where('song').equals(song).toArray()).map((r) => Number(/^Take (\d+)$/.exec(r.name)?.[1] ?? 0))
+  const name = `Take ${Math.max(0, ...names) + 1}`
+  return keep({ song, name, type: sound.type.split(';')[0], seconds }, await sound.arrayBuffer(), to, cursor, name)
+}
+
+async function keep(r: Pick<Recording, 'song' | 'name' | 'type' | 'seconds'>, bytes: ArrayBuffer, to: TakePlace | null, cursor: Cursor | undefined, called: string): Promise<number> {
   try {
-    await db.transaction('rw', db.songs, db.recordings, db.audio, async () => {
-      const id = await addRecording({ song, name, type, seconds }, bytes)
-      if (to) await editSong(song, (s) => placeTake(s, id, to), { cursor })
+    return await db.transaction('rw', db.songs, db.recordings, db.audio, async () => {
+      const id = await addRecording(r, bytes)
+      if (to) await editSong(r.song, (s) => placeTake(s, id, to), { cursor })
+      return id
     })
   } catch (e) {
     const full = e instanceof Error && /quota/i.test(`${e.name} ${e.message}`)
-    throw new Error(full ? `No room left in this browser for ${file.name}.` : `${file.name} couldn’t be saved.`)
+    throw new Error(full ? `No room left in this browser for ${called}.` : `${called} couldn’t be saved.`)
   }
 }
 

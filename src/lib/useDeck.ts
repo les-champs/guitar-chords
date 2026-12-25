@@ -17,6 +17,8 @@ const SKIP = 5
 export interface Deck {
   players: Map<number, HTMLAudioElement>
   toggle: (el: HTMLAudioElement | undefined) => void
+  /** The one the keys are for: the last played, or just recorded. */
+  now: number | undefined
   onPlay: (id: number) => void
   /** Put one in a section, or (null) back under the sheet. */
   onPlace: (id: number, to: TakePlace | null) => void
@@ -50,5 +52,5 @@ export function useDeck(list: Recording[], onPlace: Deck['onPlace'], onFlip: (id
     else if (k === ']') skip(SKIP)
     else return false
   })
-  return { players, toggle, onPlay: setLast, onPlace }
+  return { players, toggle, now, onPlay: setLast, onPlace }
 }

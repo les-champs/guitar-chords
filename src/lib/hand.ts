@@ -1,6 +1,7 @@
 import type { Shelved, Song, SongChord } from './db'
 import { allChordsOf } from './song'
-import { strum } from './audio/synth'
+import { press, strum } from './audio/synth'
+import type { Keys } from './piano'
 import { chordId, chordName, type Chord } from './theory/chords'
 import { voicingFrom, voicingsFor } from './theory/library'
 import type { Tuning } from './theory/tunings'
@@ -11,6 +12,8 @@ export interface Hand {
   chord: Chord
   frets: number[]
   tuning: Tuning
+  /** At the piano: how it's turned, when that's been picked. */
+  inv?: number
 }
 
 let hearing = true
@@ -24,7 +27,12 @@ export const hear = (frets: number[], tuning: Tuning, capo = 0) => {
   if (hearing) strum(voicingNotes(frets, tuning).map((n) => (n == null ? null : n + capo)))
 }
 
-export const asSongChord = (h: Hand, beats: number): SongChord => ({ chord: chordId(h.chord), name: chordName(h.chord), frets: h.frets, tuning: h.tuning.id, beats })
+/** The same at the piano. */
+export const hearKeys = (k: Keys) => {
+  if (hearing) press([k.left, ...k.right])
+}
+
+export const asSongChord = (h: Hand, beats: number): SongChord => ({ chord: chordId(h.chord), name: chordName(h.chord), frets: h.frets, tuning: h.tuning.id, beats, ...(h.inv != null && { inv: h.inv }) })
 
 /**
  * Every shape for a chord, the likeliest first: how this song already plays it, your favorites and

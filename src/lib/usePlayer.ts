@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { startClock, type Clock } from './audio/metronome'
-import { silence, strum } from './audio/synth'
+import { silence } from './audio/synth'
 
 /** Something to play: chords with their start in beats, and how many beats there are in all. */
 export interface Part<S extends { start: number }> {
@@ -10,7 +10,8 @@ export interface Part<S extends { start: number }> {
 
 interface Options<S extends { start: number }> {
   part: Part<S>
-  notes: (step: S) => (number | null)[]
+  /** Sound a step at a moment on the audio clock. */
+  play: (step: S, time: number) => void
   bar: number
   bpm: number
 }
@@ -54,7 +55,7 @@ export function usePlayer<S extends { start: number }>(options: Options<S>) {
         }
         const step = o.part.steps.find((s) => s.start === beat)
         heard.set(beat, step)
-        if (step) strum(o.notes(step), 'down', time)
+        if (step) o.play(step, time)
       },
       onBeat: (beat) => {
         const step = heard.get(beat)

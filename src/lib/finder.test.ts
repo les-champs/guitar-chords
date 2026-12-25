@@ -50,6 +50,20 @@ describe('the chords on a root', () => {
     expect(top.indexOf('G5')).toBeLessThan(top.indexOf('Gmaj7/D'))
     expect(top.indexOf('Gmaj7/D')).toBeGreaterThan(0)
   })
+  it('include the usual slash chords, whatever the tuning', () => {
+    for (const t of [...TUNINGS.filter((t) => !['half-down', 'whole-down'].includes(t.id)), retune(STANDARD, [-1, 0, 0, 0, 0, 0])]) {
+      const shown = (root: string) => shapeGroups('root', from(root, t)).map((g) => chordName(g.chord!))
+      expect(shown('D'), t.name).toContain('D/F#')
+      expect(shown('G'), t.name).toContain('G/B')
+      expect(shown('C'), t.name).toContain('C/G')
+    }
+    // In standard, in the chart's shape.
+    const df = shapeGroups('root', from('D')).find((g) => chordName(g.chord!) === 'D/F#')!
+    expect(formatFrets(df.shapes[0].voicing.frets)).toBe('200232')
+    // All strings a half step lower: the same shape, a half step lower.
+    const low = shapeGroups('root', from('Db', tuningById('half-down')!)).find((g) => chordId(g.chord!) === chordId(parseChord('Db/F')!))!
+    expect(formatFrets(low.shapes[0].voicing.frets)).toBe('200232')
+  })
   it('keep a home-made tuning’s odd slash chords behind the everyday ones', () => {
     const top = names(chordsOn(9, retune(STANDARD, [-1, 0, 0, 0, 0, 0]), G))
     expect(top.indexOf('A/D#')).toBeGreaterThan(top.indexOf('Am7'))

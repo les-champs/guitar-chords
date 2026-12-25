@@ -8,8 +8,10 @@ const KEYS: { group: string; keys: [string, string][] }[] = [
       ['← →', 'Previous, next chord'],
       ['↑ ↓', 'Previous, next shape'],
       ['1–8', 'Length in beats'],
+      ['← →', 'Over the words: move it a word'],
       ['⌥← ⌥→', 'Move the chord'],
       ['D  R  ⌫', 'Duplicate, replace, remove'],
+      ['I', 'Piano or guitar'],
       ['S', 'Add a section'],
       ['N', 'New song'],
     ],
@@ -17,7 +19,6 @@ const KEYS: { group: string; keys: [string, string][] }[] = [
   {
     group: 'Finding a chord',
     keys: [
-      ['A', 'Type a chord'],
       ['↵', 'Put it in the song'],
       ['⇧↑ ⇧↓', 'Previous, next root'],
       ['⇧← ⇧→', 'Previous, next on the list'],
@@ -44,10 +45,14 @@ const KEYS: { group: string; keys: [string, string][] }[] = [
     group: 'Anytime',
     keys: [
       ['⌘Z  ⇧⌘Z', 'Undo, redo'],
+      ['⇧R', 'Record, stop'],
       ['M', 'Add audio'],
       ['P', 'Play or pause a recording'],
       ['⇧P', 'Put it in this section, or take it out'],
       ['[  ]', 'Back, on 5 seconds'],
+      ['W', 'Write down its tune'],
+      ['⇧W', 'Play the section’s tune'],
+      ['↑ ↓  ⌫', 'On a note of a tune: change, remove'],
       ['T', 'Tuner'],
       ['H', 'Chord sound on click'],
       ['L', 'Light or dark'],

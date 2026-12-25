@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Recording, Section, Song, SongChord } from '../lib/db'
-import { hear } from '../lib/hand'
-import { audioContext } from '../lib/audio/synth'
+import { hear, hearKeys } from '../lib/hand'
+import { piano } from '../lib/audio/recordings'
+import { audioContext, press, strum } from '../lib/audio/synth'
+import { keysThatFit, rangeName, setMelody, tuneIn, tuneRange, type Range } from '../lib/melody'
+import { atPiano, handsOf, keysText, songKeys, turn, type Keys } from '../lib/piano'
+import { addTake, clockTime, soundOf } from '../lib/recordings'
 import { scrollToCurrent } from '../lib/display'
 import {
   addSection,
@@ -37,10 +41,11 @@ import {
   transpose,
   tuningOf,
   type Cursor,
+  type Step,
 } from '../lib/song'
 import type { EditOptions } from '../lib/songs'
 import { chordFromId } from '../lib/theory/chords'
-import { keyLabel, numeralFor } from '../lib/theory/key'
+import { inFlats, keyLabel, numeralFor } from '../lib/theory/key'
 import { voicingFrom, voicingsFor } from '../lib/theory/library'
 import { mod12, pretty } from '../lib/theory/notes'
 import { tuningById, tuningTag, type Tuning } from '../lib/theory/tunings'
@@ -48,9 +53,14 @@ import { formatFrets, voicingNotes } from '../lib/theory/voicings'
 import { showToast } from '../lib/toast'
 import { useDeck, type Deck } from '../lib/useDeck'
 import { useKeys } from '../lib/useKeys'
+import { useRecorder } from '../lib/useRecorder'
 import { usePlayer } from '../lib/usePlayer'
 import { ChordDiagram } from './ChordDiagram'
 import { TunerKey, TuningSelect } from './Finder'
+import { Lyrics } from './Lyrics'
+import { Paper } from './Paper'
+import { PianoDiagram } from './PianoDiagram'
+import { Tune } from './Tune'
 import { AddAudio, Takes } from './Recordings'
 import { Field, Icon, Stepper } from './ui'
 
@@ -64,6 +74,9 @@ interface ListProps {
   onSettings: () => void
   /** The open song's ⋯ menu. */
   onCapo: (capo: number) => void
+  /** Move the song by semitones. */
+  onShift: (by: number) => void
+  voice: Range | null
   onDuplicate: () => void
   onDelete: () => void
   /** It's been a while since the last backup. */
@@ -72,7 +85,7 @@ interface ListProps {
   editing: boolean
 }
 
-export function SongList({ songs, current, onPick, onNew, onSettings, onCapo, onDuplicate, onDelete, overdue, editing }: ListProps) {
+export function SongList({ songs, current, onPick, onNew, onSettings, onCapo, onShift, voice, onDuplicate, onDelete, overdue, editing }: ListProps) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => scrollToCurrent(list.current), [current.id])
   useKeys((k) => {
@@ -95,9 +108,9 @@ export function SongList({ songs, current, onPick, onNew, onSettings, onCapo, on
           <div key={s.id} className="song-row">
             <button className="row two" aria-current={s.id === current.id} onClick={() => onPick(s.id!)}>
               <span className="row-name">{songTitle(s)}</span>
-              <span className="row-sub mono">{pretty(allChordsOf(s).slice(0, 8).map((c) => c.name).join(' ')) || ' '}</span>
+              <span className="row-sub mono">{pretty(allChordsOf(s.piano ? atPiano(s) : s).slice(0, 8).map((c) => c.name).join(' ')) || ' '}</span>
             </button>
-            {s.id === current.id && <SongMenu song={s} onCapo={onCapo} onDuplicate={onDuplicate} onDelete={onDelete} />}
+            {s.id === current.id && <SongMenu song={s} onCapo={onCapo} onShift={onShift} voice={voice} onVoice={onSettings} onDuplicate={onDuplicate} onDelete={onDelete} />}
           </div>
         ))}
       </div>
@@ -118,7 +131,9 @@ interface ScreenProps {
   onReplace: () => void
   /** The tuning you're working in. */
   tuning: Tuning
+  /** `piano`: see and hear it at the piano instead. */
   onTuning: (id: string) => void
+  voice: Range | null
   onTuner: () => void
   lefty: boolean
   /** This song's recordings. */
@@ -128,10 +143,16 @@ interface ScreenProps {
   dropping: boolean
   /** While a shape is being edited: the neck, under the sheet. The editor has the keyboard then. */
   neck?: React.ReactNode
+  /** Something was recorded: it should be kept safe. */
+  onRecorded: () => void
 }
 
-export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tuning, onTuning, onTuner, lefty, recordings, onFiles, dropping, neck }: ScreenProps) {
-  const key = useMemo(() => songKey(song), [song])
+export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tuning, onTuning, voice, onTuner, lefty, recordings, onFiles, dropping, neck, onRecorded }: ScreenProps) {
+  // What's on show: at the piano, the chords as they sound. Changes are always made to the song itself.
+  const shown = useMemo(() => (song.piano ? atPiano(song) : song), [song])
+  const hands = useMemo(() => (song.piano ? songKeys(shown) : null), [song.piano, shown])
+  const handAt = (c: Cursor) => hands?.[song.sections.findIndex((x) => x.id === c.section)]?.[c.at]
+  const key = useMemo(() => songKey(shown), [shown])
   const picked = chordAt(song, cursor)
   const usual = songTuning(song)
   // The section it started from: picking a chord somewhere else doesn't move what's playing.
@@ -140,9 +161,16 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
   const part = useMemo(() => timelineOf(song, from), [song, from])
   const player = usePlayer({
     part,
-    notes: (s) => {
+    play: (s, time) => {
       const c = chordAt(song, s)
-      return c ? voicingNotes(c.frets, tuningOf(c)).map((n) => (n == null ? null : n + song.capo)) : []
+      const k = handAt(s)
+      if (k) press([k.left, ...k.right], time)
+      else if (c)
+        strum(
+          voicingNotes(c.frets, tuningOf(c)).map((n) => (n == null ? null : n + song.capo)),
+          'down',
+          time,
+        )
     },
     bar: song.bar,
     bpm: song.tempo,
@@ -160,7 +188,10 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
     const chord = chordAt(song, c)
     if (!chord) return
     onTake(chord)
-    if (sound && !player.playing) hear(chord.frets, tuningOf(chord), song.capo)
+    if (!sound || player.playing) return
+    const k = handAt(c)
+    if (k) hearKeys(k)
+    else hear(chord.frets, tuningOf(chord), song.capo)
   }
   const move = (to: Cursor, from: Cursor = cursor) => {
     const r = moveChord(song, from, to)
@@ -185,6 +216,12 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
     else select(stepCursor(song, cursor, dir))
   }
   const flip = (dir: 1 | -1) => {
+    if (picked && song.piano) {
+      const next = turn(song, cursor, dir)
+      edit((s) => turn(s, cursor, dir), { tag: `shape:${cursor.section}:${cursor.at}` })
+      onTake(chordAt(next, cursor)!)
+      return hearKeys(songKeys(atPiano(next))[song.sections.findIndex((x) => x.id === cursor.section)][cursor.at])
+    }
     const chord = picked && chordFromId(picked.chord)
     if (!picked || !chord) return
     const shapes = voicingsFor(chord, tuningOf(picked))
@@ -204,7 +241,7 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
   const twice = () => {
     if (!picked) return
     onCursor({ section: cursor.section, at: cursor.at + 1 })
-    edit((s) => insertChords(s, cursor, [{ ...picked }]))
+    edit((s) => insertChords(s, cursor, [{ ...picked, over: undefined }]))
   }
   const add = (name: string) => {
     const section = newSection(name)
@@ -228,10 +265,48 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
     (id, to) => edit((s) => placeTake(s, id, to)),
     (id) => edit((s) => placeTake(s, id, takeSection(s, id)?.id === cursor.section ? null : { section: cursor.section, before: null })),
   )
+  // ── Recording, and writing down the tune in one ──
+  const recorder = useRecorder(showToast)
+  const record = () => {
+    if (recorder.seconds != null) return recorder.stop()
+    const { section } = cursor
+    void recorder.start((sound, seconds) => {
+      addTake(song.id!, sound, seconds, { section, before: null }, cursor).then(
+        (id) => {
+          deck.onPlay(id)
+          onRecorded()
+        },
+        (e: unknown) => showToast(e instanceof Error ? e.message : String(e)),
+      )
+    })
+  }
+  const [writing, setWriting] = useState<number | null>(null)
+  const write = async (id: number) => {
+    const r = recordings.find((x) => x.id === id)
+    if (!r || writing != null) return
+    setWriting(id)
+    try {
+      const notes = await tuneIn(await (await soundOf(r))!.arrayBuffer())
+      if (!notes.length) showToast('No single voice to follow in that one.')
+      else edit((s) => setMelody(s, (takeSection(s, id) ?? s.sections.find((x) => x.id === cursor.section) ?? s.sections[0]).id, notes))
+    } catch {
+      showToast('That recording can’t be read.')
+    }
+    setWriting(null)
+  }
+  const tuned = song.piano || song.sections.some((x) => x.melody)
+  useEffect(() => {
+    if (tuned) void piano.load()
+  }, [tuned])
   const shiftKey = (d: number) => recast((s) => transpose(s, d), { tag: 'key' })
 
   useKeys((k, e) => {
     if (k === ' ' && (!neck || player.playing)) play()
+    else if (k === 'R') record()
+    else if (k === 'w') {
+      if (deck.now == null) return false
+      void write(deck.now)
+    }
     // Shift and an arrow is for finding a chord.
     else if (neck || (e.shiftKey && k.startsWith('Arrow'))) return false
     else if (k === 'ArrowRight' || k === 'ArrowLeft') along(k === 'ArrowRight' ? 1 : -1, e.altKey)
@@ -250,6 +325,8 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
   const see = player.now ?? cursor
   const seeKey = `${see.section}:${see.at}:${allChordsOf(song).length}:${!!neck}`
   useEffect(() => {
+    // Picked over the words: they stay where they are under the pointer.
+    if (!player.now && document.activeElement?.closest('.overs')) return
     const box = sheet.current
     const at = box?.querySelector<HTMLElement>(`[data-tile="${see.section}:${see.at}"]`) ?? box?.querySelector<HTMLElement>(`[data-sec="${see.section}"]`)
     if (!box || !at) return
@@ -266,20 +343,19 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
         <Stepper label="Key" down="Transpose down" up="Transpose up" onDown={() => shiftKey(-1)} onUp={() => shiftKey(1)} atMin={!key} atMax={!key}>
           {key ? pretty(keyLabel(key)) : '–'}
         </Stepper>
+        {!song.piano && (
         <Stepper label="Capo" down="Capo down a fret" up="Capo up a fret" onDown={() => capo(-1)} onUp={() => capo(1)} atMin={song.capo <= 0} atMax={song.capo >= MAX_CAPO} title={song.capo && key ? `Sounds in ${pretty(keyLabel({ ...key, pc: mod12(key.pc + song.capo) }))}` : undefined}>
           {song.capo}
           {song.capo > 0 && key && <i> → {pretty(keyLabel({ ...key, pc: mod12(key.pc + song.capo) }))}</i>}
         </Stepper>
-        <TuningSelect tuning={tuning} onTuning={onTuning} />
+        )}
+        <TuningSelect tuning={tuning} onTuning={onTuning} piano={neck ? undefined : !!song.piano} />
       </div>
 
       <div className="lcd sheet" ref={sheet}>
-        <div className="print-head">
-          <h1>{songTitle(song)}</h1>
-          <p>{[key && `Key ${pretty(keyLabel(key))}`, song.capo > 0 && `Capo ${song.capo}`].filter(Boolean).join(' · ')}</p>
-        </div>
-        {usual && usual !== 'standard' && <div className="sheet-tuning mono">{pretty(tuningTag(tuningById(usual)))}</div>}
-        {song.sections.map((sec, i) => (
+        <Paper song={shown} lefty={lefty} />
+        {usual && usual !== 'standard' && !song.piano && <div className="sheet-tuning mono">{pretty(tuningTag(tuningById(usual)))}</div>}
+        {shown.sections.map((sec, i) => (
           <SheetSection
             key={sec.id}
             section={sec}
@@ -288,10 +364,15 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
             first={i === 0}
             last={i === song.sections.length - 1}
             only={song.sections.length === 1}
-            song={song}
+            song={shown}
+            hands={hands?.[i]}
+            voice={voice}
+            onCopy={() => copySection(song.sections[i])}
+            writing={writing}
+            onWrite={(id) => void write(id)}
             usual={usual}
             cursor={cursor.section === sec.id ? cursor.at : null}
-            now={player.now?.section === sec.id ? player.now.at : null}
+            now={player.now?.section === sec.id ? player.now : null}
             lefty={lefty}
             edit={edit}
             onSelect={select}
@@ -309,7 +390,7 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
         <Field key={`note-${song.id}`} lines className="sheet-text sheet-note" value={song.note} onSave={(note) => edit((s) => ({ ...s, note }), { tag: 'note' })} placeholder="Notes" label="Notes" />
       </div>
       {neck}
-      <Takes key={`takes-${song.id}`} list={loose} deck={deck} />
+      <Takes key={`takes-${song.id}`} list={loose} deck={deck} writing={writing} onWrite={(id) => void write(id)} />
 
       <div className="keys">
         <span className="group" role="group" aria-label="Length in beats">
@@ -323,15 +404,18 @@ export function SongScreen({ song, cursor, onCursor, edit, onTake, onReplace, tu
           </span>
         </span>
         <span className="gap" />
+        <button className={`key${recorder.seconds != null ? ' on rec' : ''}`} aria-pressed={recorder.seconds != null} onClick={record}>
+          {recorder.seconds == null ? 'Record' : `Stop ${clockTime(recorder.seconds)}`}
+        </button>
         <AddAudio onFiles={onFiles} />
-        <TunerKey onClick={onTuner} />
+        {!song.piano && <TunerKey onClick={onTuner} />}
       </div>
     </section>
   )
 }
 
 /** Everything about the song as a whole that isn't needed every minute: beside its name in the list. */
-function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo: (capo: number) => void; onDuplicate: () => void; onDelete: () => void }) {
+function SongMenu({ song, onCapo, onShift, voice, onVoice, onDuplicate, onDelete }: { song: Song; onCapo: (capo: number) => void; onShift: (by: number) => void; voice: Range | null; onVoice: () => void; onDuplicate: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -361,15 +445,18 @@ function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo:
     const fits = r.bottom + 4 + el.offsetHeight + 8 <= window.innerHeight
     el.style.top = `${Math.max(8, fits ? r.bottom + 4 : r.top - 4 - el.offsetHeight)}px`
   }, [open])
-  const capos = useMemo(() => (open ? capoOptions(song) : []), [open, song])
-  const key = songKey(song)
+  const capos = useMemo(() => (open && !song.piano ? capoOptions(song) : []), [open, song])
+  const shown = song.piano ? atPiano(song) : song
+  const key = songKey(shown)
+  const tune = tuneRange(song)
+  const fits = tune && voice ? keysThatFit(tune, voice) : []
   const run = (f: () => void) => () => {
     setOpen(false)
     f()
   }
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(chartText(song, key ? keyLabel(key) : ''))
+      await navigator.clipboard.writeText(chartText(shown, key ? keyLabel(key) : '', song.piano ? handsOf(shown).map((h) => `${h.name.padEnd(8)} ${keysText(h.chord, h.keys)}`) : undefined))
       showToast('Chart copied.')
     } catch {
       showToast('The browser blocked copying.')
@@ -398,6 +485,20 @@ function SongMenu({ song, onCapo, onDuplicate, onDelete }: { song: Song; onCapo:
               <span className="row-sub mono">{pretty(o.names)}</span>
             </button>
           ))}
+          {tune && <div className="lbl menu-lbl">Keys for your voice</div>}
+          {tune && !voice && (
+            <button role="menuitem" className="row" onClick={run(onVoice)}>
+              Set your range…
+            </button>
+          )}
+          {tune && voice && !fits.length && <div className="row menu-none">None fit</div>}
+          {tune &&
+            fits.map((by) => (
+              <button key={by} role="menuitem" className="row two" onClick={run(() => onShift(by))}>
+                <span className="row-name">{key ? pretty(keyLabel({ ...key, pc: mod12(key.pc + by) })) : `${by > 0 ? '+' : '−'}${Math.abs(by)}`}</span>
+                <span className="row-sub mono">{pretty(rangeName({ low: tune.low + by, high: tune.high + by }, !!key && inFlats({ ...key, pc: key.pc + by })))}</span>
+              </button>
+            ))}
           <button role="menuitem" className="row danger" onClick={run(onDelete)}>
             Delete song
           </button>
@@ -417,14 +518,22 @@ interface SectionProps {
   first: boolean
   last: boolean
   only: boolean
+  /** As it's shown: at the piano, not quite the song itself. */
   song: Song
+  /** At the piano: the keys for each chord. */
+  hands?: Keys[]
+  voice: Range | null
+  /** Another section like this one, from the song itself. */
+  onCopy: () => Section
+  writing: number | null
+  onWrite: (id: number) => void
   usual: string | null
   /** The selected chord here, or null when you're in another section. */
   cursor: number | null
-  now: number | null
+  now: Step | null
   lefty: boolean
   edit: ScreenProps['edit']
-  onSelect: (c: Cursor) => void
+  onSelect: (c: Cursor, sound?: boolean) => void
   onMove: (from: Cursor, to: Cursor) => void
   onCursor: (c: Cursor) => void
 }
@@ -450,7 +559,7 @@ const showDrop = (c: Cursor | null) => {
   else (document.querySelector(`[data-tile="${c.section}:0"]`) ?? document.querySelector(`[data-sec="${c.section}"] .bars`))?.classList.add('drop-before')
 }
 
-function SheetSection({ section, takes, deck, first, last, only, song, usual, cursor, now, lefty, edit, onSelect, onMove, onCursor }: SectionProps) {
+function SheetSection({ section, takes, deck, first, last, only, song, hands, voice, onCopy, writing, onWrite, usual, cursor, now, lefty, edit, onSelect, onMove, onCursor }: SectionProps) {
   const { id, chords } = section
   // While you pull a chord's edge: its length so far.
   const [pull, setPull] = useState<{ i: number; beats: number } | null>(null)
@@ -540,7 +649,7 @@ function SheetSection({ section, takes, deck, first, last, only, song, usual, cu
               className="chip"
               hidden={!chords.length}
               onClick={() => {
-                const copy = copySection(section)
+                const copy = onCopy()
                 onCursor({ section: copy.id, at: copy.chords.length - 1 })
                 edit((s) => addSection(s, copy, id))
               }}
@@ -578,11 +687,11 @@ function SheetSection({ section, takes, deck, first, last, only, song, usual, cu
             const chord = chordOf(c)
             const narrow = span / song.bar
             return (
-              <div key={`${i}-${r}`} className={`tile${cursor === i ? ' on' : ''}${now === i ? ' now' : ''}${head ? '' : ' rest'}${narrow <= 0.25 ? ' tiny' : narrow <= 0.5 ? ' half' : ''}`} style={{ gridColumn: `${start + 1} / span ${span}` }} data-tile={head ? `${id}:${i}` : undefined} onPointerDown={drag(i)}>
+              <div key={`${i}-${r}`} className={`tile${hands ? ' keyed' : ''}${cursor === i ? ' on' : ''}${now?.at === i ? ' now' : ''}${head ? '' : ' rest'}${narrow <= 0.25 ? ' tiny' : narrow <= 0.5 ? ' half' : ''}`} style={{ gridColumn: `${start + 1} / span ${span}` }} data-tile={head ? `${id}:${i}` : undefined} onPointerDown={drag(i)}>
                 <button
                   className="tile-main"
                   aria-pressed={cursor === i}
-                  aria-label={`${c.name} ${formatFrets(c.frets)}, ${c.beats} beats`}
+                  aria-label={`${c.name}${hands ? '' : ` ${formatFrets(c.frets)}`}, ${c.beats} beats`}
                   onClick={() => !dragged.current && onSelect({ section: id, at: i })}
                 >
                   {head && (
@@ -591,8 +700,8 @@ function SheetSection({ section, takes, deck, first, last, only, song, usual, cu
                         <span className="tile-name mono">{pretty(c.name)}</span>
                         {key && <span className="tile-num mono">{numeralFor(chord, key)}</span>}
                       </span>
-                      <ChordDiagram chord={chord} voicing={voicingFrom(c.frets)} tuning={tuningOf(c)} lefty={lefty} compact />
-                      {c.tuning !== usual && <span className="tile-tuning">{pretty(tuningTag(tuningOf(c)) || 'Standard')}</span>}
+                      {hands?.[i] ? <PianoDiagram chord={chord} keys={hands[i]} small={narrow <= 0.5} /> : <ChordDiagram chord={chord} voicing={voicingFrom(c.frets)} tuning={tuningOf(c)} lefty={lefty} compact />}
+                      {!hands && c.tuning !== usual && <span className="tile-tuning">{pretty(tuningTag(tuningOf(c)) || 'Standard')}</span>}
                     </>
                   )}
                 </button>
@@ -602,8 +711,9 @@ function SheetSection({ section, takes, deck, first, last, only, song, usual, cu
           })}
         </div>
       ))}
-      <Takes list={takes} deck={deck} section={id} />
-      <Field lines className="sheet-text" value={section.lyrics ?? ''} onSave={(lyrics) => edit((s) => editSection(s, id, { lyrics }), { tag: `lyrics:${id}` })} placeholder="Lyrics" label={`${section.name} lyrics`} />
+      <Takes list={takes} deck={deck} section={id} writing={writing} onWrite={onWrite} />
+      {section.melody && <Tune section={id} notes={section.melody.map((n) => ({ ...n, midi: n.midi + song.capo }))} flats={!!key && inFlats(key)} voice={voice} here={cursor != null} edit={edit} />}
+      <Lyrics section={section} bar={song.bar} cursor={cursor} now={now} onSelect={onSelect} edit={edit} />
     </section>
   )
 }

@@ -265,7 +265,7 @@ input.text:focus { box-shadow: var(--lcd-shadow), 0 0 0 2px var(--lcd-dim); }
 /* ── Song: the sheet ── */
 .sheet { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 14px; position: relative; }
 .sheet-tuning { position: absolute; left: 50%; transform: translateX(-50%); top: 14px; font-size: 12px; color: var(--lamp-text); }
-.print-head { display: none; }
+.paper { display: none; }
 .sec { padding: 4px 0 6px; }
 .sec-head { display: flex; align-items: center; gap: 6px; height: 28px; }
 .fit { display: inline-grid; margin-left: -5px; max-width: 60%; }
@@ -332,6 +332,46 @@ input.text:focus { box-shadow: var(--lcd-shadow), 0 0 0 2px var(--lcd-dim); }
 .sheet-text { display: block; width: 100%; margin: 4px 0 0 -5px; padding: 3px 5px; min-height: 26px; border: 0; border-radius: 4px; background: transparent; color: var(--lyric); font: 13px/1.5 var(--sans); resize: none; overflow: hidden; outline: none; }
 .sheet-text:hover { background: var(--lcd-hi); }
 .sheet-text:focus { background: var(--lcd-hi); box-shadow: 0 0 0 1px var(--lcd-dim); }
+/* Chords over the words. The field and the unseen words that measure it (.measure) must break their lines alike. */
+.lyrics { position: relative; }
+.lyrics.sung { margin-bottom: -5px; }
+.sung .sheet-text { margin-top: 0; padding-top: 10px; padding-bottom: 0; line-height: 40px; }
+.overs { position: absolute; inset: 0; pointer-events: none; }
+.overs .measure { color: transparent; background: none; white-space: pre-wrap; overflow-wrap: break-word; -webkit-user-select: none; user-select: none; }
+.measure .target { box-shadow: 0 2px 0 var(--lamp); }
+.over { position: absolute; left: 0; top: 0; height: 18px; padding: 0 3px; border: 0; border-radius: 3px; background: transparent; color: var(--lcd-ink); font-size: 13px; font-weight: 500; line-height: 18px; white-space: nowrap; cursor: grab; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; }
+.over:hover { background: var(--tile-hover); }
+.over.on { background: var(--tile-on); }
+.over.now { background: var(--tile-now); }
+.over.held { cursor: grabbing; color: var(--lamp-text); z-index: 1; }
+.over:focus-visible { outline: 1px solid var(--lcd-dim); outline-offset: 0; }
+/* At the piano: the keyboard under the chord's name. */
+.pk { fill: transparent; stroke: var(--fret); stroke-width: 1.6; }
+.pk.black { fill: var(--fret); }
+.pk.down { fill: var(--lcd-ink); stroke: var(--lcd-ink); }
+.pk.down.root { fill: var(--lamp); stroke: var(--lamp); }
+.tile.keyed .tile-main { flex-direction: column; justify-content: space-between; gap: 2px; padding: 5px 7px 7px; }
+.tile.keyed .tile-top { flex-direction: row; justify-content: space-between; align-items: baseline; }
+.tile.keyed .diagram { width: 100%; height: auto; min-height: 0; flex: 0 1 auto; align-self: stretch; }
+.tile.keyed.tiny .tile-top { flex-direction: column; align-items: center; }
+.shape-list.keyed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 4px; }
+.shape-list.keyed .thumb { padding: 5px 6px 7px; gap: 5px; min-width: 0; }
+.shape-list.keyed .thumb .diagram { width: 100%; height: auto; }
+.shape-list.keyed .thumb.out .thumb-name { color: var(--lcd-dim); }
+
+/* A section's tune. */
+.tune { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.tune-box { flex: 1; min-width: 0; overflow: auto hidden; border-radius: 4px; background: var(--bars); }
+.tune-notes { position: relative; }
+.tune-note { position: absolute; height: 6px; min-width: 4px; padding: 0; border: 0; border-radius: 3px; background: var(--lcd-dim); color: var(--lcd-dim); cursor: pointer; }
+.tune-note::before { content: ''; position: absolute; inset: -13px 0 -5px; }
+.tune-note span { position: absolute; left: 0; bottom: 7px; font: 10px/12px var(--mono); pointer-events: none; }
+.tune-note:hover, .tune-note.now, .tune-note:focus { background: var(--lcd-ink); color: var(--lcd-ink); outline: none; }
+.tune-note:focus span { font-weight: 500; }
+.tune-range { flex: none; font-size: 12px; color: var(--lcd-dim); }
+.tune-range i { margin-left: 8px; font-style: normal; color: var(--lcd-ink); }
+.menu-none { color: var(--muted); cursor: default; }
+.key.rec { min-width: 92px; }
 .sheet-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; padding-top: 12px; border-top: 1px solid var(--lcd-faint); }
 
 /* ── Song: its recordings, in a section or under the sheet ── */
@@ -552,18 +592,30 @@ input.text:focus { box-shadow: var(--lcd-shadow), 0 0 0 2px var(--lcd-dim); }
   .app { display: block; height: auto; padding: 0; }
   .screen { display: block; padding: 0; background: none; box-shadow: none; }
   .sheet { overflow: visible; padding: 0; box-shadow: none; background: none; }
-  .sheet-tuning { left: auto; right: 14px; transform: none; }
-  .print-head { display: block; margin-bottom: 14px; }
-  .print-head h1 { margin: 0; font-size: 24px; }
-  .print-head p { margin: 2px 0 0; color: #444; }
-  .sec { break-inside: avoid; }
-  .sec-name, .sec.on .sec-name { color: #000; }
-  .bars { background-color: transparent; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .tile, .tile.on, .tile.now { background: none; border-color: #bbb; }
-  .tile.on::after, .bars.at-start::after { display: none; }
-  .tile-main, .sheet-text { color: #000; }
-  .sheet-text:placeholder-shown { display: none; }
-  .chip.lit { border: 0; }
-  .sec-head .chip:not(.lit) { display: none; }
+  .sheet > :not(.paper) { display: none; }
+  .paper { display: block; font: 15px/20px var(--sans); color: #000; }
+  .paper h1 { margin: 0; font-size: 26px; line-height: 32px; }
+  .paper-facts { margin: 2px 0 18px; color: #444; }
+  .paper h2 { margin: 0 0 2px; font-size: 13px; line-height: 20px; color: #444; break-after: avoid; }
+  .paper section { margin-bottom: 16px; }
+  .paper-shapes { float: right; width: 74px; margin: 0 0 12px 24px; }
+  .paper-shapes.many { width: 164px; }
+  .paper-shapes.keyed, .paper-shapes.keyed .paper-shape { width: 150px; }
+  .paper-shapes.keyed .diagram { width: 150px; margin-top: 3px; }
+  .pk { stroke: #777; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pk.black { fill: #bbb; }
+  .pk.down, .pk.down.root { fill: #000; stroke: #000; }
+  .paper-shape { display: inline-block; vertical-align: top; width: 74px; margin-bottom: 14px; text-align: center; break-inside: avoid; }
+  .paper-shapes.many .paper-shape:nth-child(odd) { margin-right: 12px; }
+  .paper-shape b { font-weight: 500; font-size: 13px; }
+  .paper-shape .diagram { display: block; width: 66px; height: auto; margin: 0 auto; }
+  .paper-shape small { font-size: 10px; }
+  .paper-line { display: flex; flex-wrap: wrap; column-gap: 0.28em; min-height: 12px; break-inside: avoid; }
+  .paper-line.sung .paper-word { padding-top: 19px; margin-top: 2px; }
+  .paper-word { position: relative; white-space: nowrap; }
+  .paper-word b { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 500; }
+  .paper-word.room b { position: static; display: block; height: 19px; margin-top: -19px; padding-right: 6px; }
+  .paper-bars { font-size: 13px; }
+  .paper-note { white-space: pre-wrap; }
   .compact .dg-fret { stroke: #999; }
 }

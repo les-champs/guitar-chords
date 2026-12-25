@@ -1,4 +1,4 @@
-import { CURATED } from '../../data/voicings'
+import { CURATED, SLASH } from '../../data/voicings'
 import { TUNING_SHAPES } from '../../data/tuningShapes'
 import { chordId, makeChord, parseChord, QUALITIES, withBass, type Chord } from './chords'
 import { readNotes, type Reading } from './identify'
@@ -58,6 +58,10 @@ function work(tuning: Tuning): NativeShape[] {
   return all.sort((a, b) => place(a) - place(b))
 }
 
+/** The usual slash chords (D/F#, G/B …), for tunings that don't have the charts' own shapes for them. */
+const usualSlash = SLASH.map(([name]) => parseChord(name)!)
+export const slashChords = (tuning: Tuning): Chord[] => (shiftFrom(tuning, STANDARD) == null ? usualSlash : [])
+
 /** The root of the chord the open strings make, or else the lowest string. */
 export function homeRoot(tuning: Tuning): number {
   const low = mod12(Math.min(...tuning.notes))
@@ -82,8 +86,8 @@ function picked(tuning: Tuning): NativeShape[] {
     return { chord: c.bass ? withBass(plain, c.bass.pc + shift) : plain, frets: parseFrets(frets) }
   }
   const standard = shiftFrom(tuning, STANDARD)
-  // Standard, or all of it lower: the open chords of the charts.
-  if (standard != null) return CURATED.filter(([, frets]) => frets.includes('0')).map(([name, frets]) => moved(name, frets, standard))
+  // Standard, or all of it lower: the open chords of the charts, and their slash chords.
+  if (standard != null) return [...CURATED.filter(([, frets]) => frets.includes('0')), ...SLASH].map(([name, frets]) => moved(name, frets, standard))
   for (const base of TUNINGS) {
     const shift = TUNING_SHAPES[base.id] ? shiftFrom(tuning, base) : null
     if (shift != null) return TUNING_SHAPES[base.id].map(([name, frets]) => moved(name, frets, shift))

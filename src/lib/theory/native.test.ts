@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TUNING_SHAPES } from '../../data/tuningShapes'
-import { chordName, parseChord } from './chords'
+import { chordId, chordName, parseChord } from './chords'
 import { homeRoot, nativeShapes } from './native'
 import { retune, STANDARD, TUNINGS, tuningById, type Tuning } from './tunings'
 import { assignFingers, formatFrets, matchChord, parseFrets } from './voicings'
@@ -26,7 +26,8 @@ describe("a tuning's own chords", () => {
   it.each([...TUNINGS, retune(STANDARD, [-2, 0, 0, 0, 1, 0]), retune(STANDARD, [-4, 0, 0, 0, 0, 0]), retune(STANDARD, [0, 0, 0, 0, 0, -1])].map((t) => [t.id, t] as const))('%s: plenty, all playable and rightly named, none twice', (_, t) => {
     const list = nativeShapes(t)
     expect(list.length).toBeGreaterThanOrEqual(15)
-    expect(new Set(list.map((s) => s.frets.join())).size).toBe(list.length)
+    // One shape can be two chords (x32210 is C6 and Am/C), but not the same one twice.
+    expect(new Set(list.map((s) => `${chordId(s.chord)} ${s.frets.join()}`)).size).toBe(list.length)
     for (const s of list) {
       expect(matchChord(s.frets, t, s.chord).ok, `${chordName(s.chord)} ${formatFrets(s.frets)}`).toBe(true)
       expect(assignFingers(s.frets)).not.toBeNull()

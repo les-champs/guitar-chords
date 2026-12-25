@@ -1,11 +1,12 @@
 import type { Section, Song, SongChord } from './db'
 import { chordFromId, chordId, chordName, makeChord, parseChord, rootName, withBass, type Chord } from './theory/chords'
 import { draftChord, identify } from './theory/identify'
-import { detectKey, type Key } from './theory/key'
+import { detectKey, spellIn, type Key } from './theory/key'
 import { easyShape, voicingsFor } from './theory/library'
 import { mod12 } from './theory/notes'
 import { fingeringsWith, uniqueChords } from './theory/progressions'
 import { STANDARD, tuningById, type Tuning } from './theory/tunings'
+import { sungText } from './words'
 
 /**
  * What a song is made of, and every way to change one. All plain functions: they take a song and
@@ -95,8 +96,11 @@ export function insertChords(s: Song, cur: Cursor, chords: SongChord[]): Song {
 export const removeChord = (s: Song, cur: Cursor): Song => withChords(s, cur.section, (cs) => cs.filter((_, i) => i !== cur.at))
 
 /** Change a chord in place. Picking another chord or shape makes that the one you wrote, so `home` goes. */
-export const changeChord = (s: Song, cur: Cursor, to: Partial<Pick<SongChord, 'chord' | 'name' | 'frets' | 'tuning'>>): Song =>
-  withChords(s, cur.section, (cs) => cs.map((c, i) => (i === cur.at ? { ...c, ...to, home: undefined } : c)))
+export const changeChord = (s: Song, cur: Cursor, to: Partial<Pick<SongChord, 'chord' | 'name' | 'frets' | 'tuning' | 'inv'>>): Song =>
+  withChords(s, cur.section, (cs) => cs.map((c, i) => (i === cur.at ? { ...c, inv: undefined, ...to, home: undefined } : c)))
+
+/** At the piano: which of the chord's notes is lowest in the right hand. */
+export const setInversion = (s: Song, cur: Cursor, inv: number): Song => withChords(s, cur.section, (cs) => cs.map((c, i) => (i === cur.at ? { ...c, inv } : c)))
 
 /** The longest a chord can be: two bars. */
 export const maxBeats = (bar: number) => bar * 2
@@ -104,7 +108,7 @@ export const maxBeats = (bar: number) => bar * 2
 export const setBeats = (s: Song, cur: Cursor, beats: number): Song =>
   withChords(s, cur.section, (cs) => cs.map((c, i) => (i === cur.at ? { ...c, beats: clamp(Math.round(beats), 1, maxBeats(s.bar)) } : c)))
 
-/** Take a chord out and put it in after `to` (counted before it was taken out). Gives the cursor on it in its new place. */
+/** Take a chord out and put it in after `to` (counted before it was taken out). Gives the cursor on it in its new place. The word it was over isn't its word there. */
 export function moveChord(s: Song, from: Cursor, to: Cursor): { song: Song; cursor: Cursor } {
   const c = s.sections.find((x) => x.id === from.section)?.chords[from.at]
   const target = s.sections.find((x) => x.id === to.section)
@@ -112,7 +116,7 @@ export function moveChord(s: Song, from: Cursor, to: Cursor): { song: Song; curs
   const same = from.section === to.section
   const at = same && to.at >= from.at ? to.at - 1 : to.at
   if (same && at === from.at - 1) return { song: s, cursor: from }
-  const song = insertChords(removeChord(s, from), { section: to.section, at }, [c])
+  const song = insertChords(removeChord(s, from), { section: to.section, at }, [{ ...c, over: undefined }])
   return { song, cursor: { section: to.section, at: at + 1 } }
 }
 
@@ -206,13 +210,13 @@ export function slideShape(frets: number[], shift: number): number[] | null {
 }
 
 /** The same shape with its open strings fretted: always the right notes, whatever the reach. */
-const fretOpen = (frets: number[], by: number) => frets.map((f) => (f < 0 ? f : f + by))
+export const fretOpen = (frets: number[], by: number) => frets.map((f) => (f < 0 ? f : f + by))
 
 /** A chord in another key: its own shape slid along when it can slide, else the usual shape for the new chord. */
 function transposeChord(c: SongChord, n: number): SongChord {
   const home = c.home ?? { chord: c.chord, name: c.name, frets: c.frets, by: 0 }
   const by = mod12(home.by + n)
-  if (!by) return { chord: home.chord, name: home.name, frets: home.frets, tuning: c.tuning, beats: c.beats }
+  if (!by) return { chord: home.chord, name: home.name, frets: home.frets, tuning: c.tuning, beats: c.beats, over: c.over, inv: c.inv }
   const to = shiftChord(chordOf({ ...home, tuning: c.tuning }), by)
   const known = chordFromId(home.chord)
   const frets = slideShape(home.frets, by) ?? (known ? voicingsFor(to, tuningOf(c), 4)[0]?.frets : undefined) ?? fretOpen(home.frets, by)
@@ -221,9 +225,20 @@ function transposeChord(c: SongChord, n: number): SongChord {
 
 const mapChords = (s: Song, f: (c: SongChord) => SongChord): Song => ({ ...s, sections: s.sections.map((x) => ({ ...x, chords: x.chords.map(f) })) })
 
+/** The tunes go along with the chords. */
+const shiftTunes = (s: Song, by: number): Song => ({ ...s, sections: s.sections.map((x) => (x.melody ? { ...x, melody: x.melody.map((n) => ({ ...n, midi: n.midi + by })) } : x)) })
+
 /** Every chord up or down by semitones. Back where it started, every shape is exactly the one you picked. */
 export function transpose(s: Song, n: number): Song {
-  return { ...mapChords(s, (c) => transposeChord(c, n)), key: s.key ? { ...s.key, pc: mod12(s.key.pc + n) } : undefined }
+  const moved: Song = { ...shiftTunes(mapChords(s, (c) => transposeChord(c, n)), n), key: s.key ? { ...s.key, pc: mod12(s.key.pc + n) } : undefined }
+  // The ones back where they started keep their name.
+  return respell(moved, (c) => !!c.home)
+}
+
+/** Chord names the way the song's key writes them: D♭ in F minor, not C♯. */
+function respell(s: Song, which: (c: SongChord) => boolean = () => true): Song {
+  const key = songKey(s)
+  return mapChords(s, (c) => (c.chord && which(c) ? { ...c, name: chordName(spellIn(chordOf(c), key)) } : c))
 }
 
 export const MAX_CAPO = 11
@@ -246,9 +261,9 @@ export function moveCapo(s: Song, capo: number): Song {
   const moved = mapChords(s, (c) => {
     const to = shiftChord(chordOf(c), by)
     const shape = easyShape(to, tuningOf(c))
-    return { chord: chordId(to), name: chordName(to), frets: shape?.frets ?? fretOpen(c.frets, mod12(by)), tuning: c.tuning, beats: c.beats }
+    return { chord: chordId(to), name: chordName(to), frets: shape?.frets ?? fretOpen(c.frets, mod12(by)), tuning: c.tuning, beats: c.beats, over: c.over, inv: c.inv }
   })
-  return { ...moved, capo, key: s.key ? { ...s.key, pc: mod12(s.key.pc + by) } : undefined }
+  return respell({ ...shiftTunes(moved, by), capo, key: s.key ? { ...s.key, pc: mod12(s.key.pc + by) } : undefined })
 }
 
 // ── Time ──
@@ -290,6 +305,8 @@ export function rowsOf(chords: { beats: number }[], bar: number): Piece[][] {
 export interface Step {
   section: string
   at: number
+  /** Which time through the section, from 0. */
+  pass: number
   start: number
 }
 
@@ -307,7 +324,7 @@ export function timelineOf(s: Song, from: string): Timeline {
     if (!sec.chords.length) continue
     for (let r = 0; r < (sec.repeat ?? 1); r++) {
       sec.chords.forEach((c, at) => {
-        steps.push({ section: sec.id, at, start: beats })
+        steps.push({ section: sec.id, at, pass: r, start: beats })
         beats += c.beats
       })
       beats = Math.ceil(beats / s.bar) * s.bar
@@ -333,15 +350,15 @@ export function barsText(chords: SongChord[], bar: number): string {
   return bars.length ? `| ${bars.join(' | ')} |` : ''
 }
 
-/** The whole song as plain text, to paste anywhere. */
-export function chartText(s: Song, keyText: string): string {
+/** The whole song as plain text, to paste anywhere. `hands`: how its chords are played, when not on the guitar. */
+export function chartText(s: Song, keyText: string, hands?: string[]): string {
   const head = [songTitle(s), [keyText && `Key ${keyText}`, s.capo ? `Capo ${s.capo}` : ''].filter(Boolean).join(' · ')]
-  const body = s.sections.map((x) => [`[${x.name}]${(x.repeat ?? 1) > 1 ? ` ×${x.repeat}` : ''}`, barsText(x.chords, s.bar), x.lyrics?.trim()].filter(Boolean).join('\n'))
+  const body = s.sections.map((x) => [`[${x.name}]${(x.repeat ?? 1) > 1 ? ` ×${x.repeat}` : ''}`, barsText(x.chords, s.bar), x.lyrics?.trim() && sungText(x, s.bar)].filter(Boolean).join('\n'))
   const shapes = new Map<string, string>()
   for (const c of allChordsOf(s)) {
     const t = tuningOf(c)
     const line = `${c.name.padEnd(8)} ${fretsText(c.frets)}${t.id === 'standard' ? '' : ` (${t.name === 'Custom' ? t.notes.join(' ') : t.name})`}`
     shapes.set(line, line)
   }
-  return [head.join('\n'), ...body, [...shapes.values()].join('\n'), s.note.trim()].filter(Boolean).join('\n\n') + '\n'
+  return [head.join('\n'), ...body, (hands ?? [...shapes.values()]).join('\n'), s.note.trim()].filter(Boolean).join('\n\n') + '\n'
 }

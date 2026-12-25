@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadBackup, formatAgo, isPersisted, lastBackup, requestPersist, restoreBackup } from '../lib/backup'
 import { showToast } from '../lib/toast'
+import type { Range } from '../lib/melody'
 import { Icon } from './ui'
+import { Voice } from './Voice'
 
 interface Props {
   lefty: boolean
@@ -10,12 +12,14 @@ interface Props {
   onHear: (on: boolean) => void
   light: boolean
   onLight: (on: boolean) => void
+  voice: Range | null
+  onVoice: (r: Range) => void
   onKeys: () => void
   onClose: () => void
 }
 
-/** Settings: chord sound, left-handed diagrams, light mode and backups. */
-export function Settings({ lefty, onLefty, hear, onHear, light, onLight, onKeys, onClose }: Props) {
+/** Settings: chord sound, left-handed diagrams, light mode, your voice's range and backups. */
+export function Settings({ lefty, onLefty, hear, onHear, light, onLight, voice, onVoice, onKeys, onClose }: Props) {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [backedUp, setBackedUp] = useState(lastBackup())
   const file = useRef<HTMLInputElement>(null)
@@ -45,6 +49,8 @@ export function Settings({ lefty, onLefty, hear, onHear, light, onLight, onKeys,
           <input type="checkbox" checked={light} onChange={(e) => onLight(e.target.checked)} />
           <span>Light mode</span>
         </label>
+
+        <Voice voice={voice} onVoice={onVoice} />
 
         <div className="setting-block">
           <button className="key" onClick={onKeys}>

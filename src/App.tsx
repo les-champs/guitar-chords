@@ -12,16 +12,18 @@ import { buildInfo, EMPTY_SHAPE, MAX_START, refret, ROWS, shapeFrom } from './li
 import type { Shelved, Song, SongChord } from './lib/db'
 import { fretWindow } from './lib/display'
 import { shapeGroups, stepRoot, stepShape, warmUp, withHand, type FinderMode, type FoundShape } from './lib/finder'
-import { asSongChord, hear, setHearing, shapesFor, type Hand } from './lib/hand'
+import { asSongChord, hear, hearKeys, setHearing, shapesFor, type Hand } from './lib/hand'
+import type { Range } from './lib/melody'
+import { atPiano, keysFor, songKeys, turnsOf } from './lib/piano'
 import { readPlace, START, type Place } from './lib/place'
 import { addFile, useRecordings } from './lib/recordings'
 import { addShape, findShape, removeShape, restoreShape, shelfTitle, useShelf } from './lib/shelf'
-import { changeChord, chordAt, fixCursor, insertChords, isEmpty, moveCapo, songKey, songTitle, songTuning, type Cursor, type TakePlace } from './lib/song'
+import { changeChord, chordAt, chordOf, fixCursor, insertChords, isEmpty, moveCapo, shiftChord, songKey, songTitle, songTuning, setInversion, transpose, type Cursor, type TakePlace } from './lib/song'
 import { addSong, deleteSong, duplicateSong, editSong, redoSong, restoreSong, undoSong, useSongs, type EditOptions } from './lib/songs'
 import { chordFromId, chordId, chordName, makeChord, withBass, type Chord } from './lib/theory/chords'
 import { spellIn, type Key } from './lib/theory/key'
-import { pretty } from './lib/theory/notes'
-import { STANDARD, tuningById } from './lib/theory/tunings'
+import { mod12, pretty } from './lib/theory/notes'
+import { STANDARD, tuningById, type Tuning } from './lib/theory/tunings'
 import { formatFrets, parseFrets, voicingNotes } from './lib/theory/voicings'
 import { showTheme } from './lib/theme'
 import { showToast } from './lib/toast'
@@ -42,9 +44,11 @@ interface Settings {
   hear: boolean
   /** Light mode; otherwise dark. */
   light: boolean
+  /** The lowest and highest notes you sing comfortably, once you've said. */
+  voice: Range | null
 }
 
-const DEFAULTS: Settings = { lefty: false, intervals: false, tuning: 'standard', buildKeep: 'frets', hear: true, light: false }
+const DEFAULTS: Settings = { lefty: false, intervals: false, tuning: 'standard', buildKeep: 'frets', hear: true, light: false, voice: null }
 
 export default function App() {
   const songs = useSongs()
@@ -71,10 +75,12 @@ function Studio({ songs }: { songs: Song[] }) {
   const { types: chordTypes, version: userVersion } = useUserChords(shelf)
   const { edit: editing, mode } = place
   const { lefty } = settings
-  const tuning = useMemo(() => tuningById(settings.tuning) ?? STANDARD, [settings.tuning])
 
   // ── The song ──
   const song = useMemo(() => songs.find((s) => s.id === place.song) ?? songs[0], [songs, place.song])
+  const atKeys = !!song.piano
+  // Chords found at the piano still get a guitar shape, in standard tuning, for when you go back.
+  const tuning = useMemo(() => (atKeys ? STANDARD : (tuningById(settings.tuning) ?? STANDARD)), [settings.tuning, atKeys])
   const cursor = fixCursor(song, place)
   // The browser tab has the site's name; while printing it's the song's, so a PDF is saved under that.
   useEffect(() => {
@@ -103,8 +109,8 @@ function Studio({ songs }: { songs: Song[] }) {
   }
   const newSong = async () => {
     // A blank one is as good as new.
-    const blank = songs.find((s) => isEmpty(s) && !recordings?.some((r) => r.song === s.id) && !s.title && !s.note && s.sections.length === 1 && !s.sections[0].lyrics)
-    const id = blank?.id ?? (await addSong())
+    const blank = songs.find((s) => isEmpty(s) && !recordings?.some((r) => r.song === s.id) && !s.title && !s.note && s.sections.length === 1 && !s.sections[0].lyrics && !s.sections[0].melody)
+    const id = blank?.id ?? (await addSong({ piano: song.piano }))
     closeEditor()
     update({ song: id, section: null, at: -1 })
   }
@@ -130,7 +136,7 @@ function Studio({ songs }: { songs: Song[] }) {
     setCursor({ section: at.section, at: at.at + chords.length })
     edit((s) => insertChords(s, at, chords), { cursor: at })
     const [first] = chords
-    hear(first.frets, tuningById(first.tuning) ?? STANDARD, song.capo)
+    sound(chordOf(first), first.frets, tuningById(first.tuning) ?? STANDARD, first.inv)
   }
 
   // ── Its recordings ──
@@ -159,11 +165,30 @@ function Studio({ songs }: { songs: Song[] }) {
       // Not a shape: its usual one.
     }
     frets ??= shapesFor(chord, tuning, song, shelf)[0]?.frets
-    return frets ? { chord, frets, tuning } : null
-  }, [chord, place.frets, tuning, song, shelf])
+    return frets ? { chord, frets, tuning, inv: place.inv ?? undefined } : null
+  }, [chord, place.frets, place.inv, tuning, song, shelf])
   const take = (c: Chord, frets?: number[] | null, t = tuning) => {
     if (t.id !== tuning.id) set({ tuning: t.id })
-    update({ chord: chordId(c), frets: frets ? formatFrets(frets) : null })
+    update({ chord: chordId(c), frets: frets ? formatFrets(frets) : null, inv: null })
+  }
+
+  // ── At the piano: the song keeps its guitar chords, and what's shown and heard has the capo worked in ──
+  const up = (c: Chord) => {
+    const k = key && { ...key, pc: mod12(key.pc + song.capo) }
+    return spellIn(shiftChord(c, song.capo), k)
+  }
+  /** The keys for a chord coming after the selected one. */
+  const before = useMemo(() => {
+    if (!song.piano) return null
+    const at = song.sections.findIndex((x) => x.id === cursor.section)
+    return songKeys(atPiano(song))[at]?.[cursor.at] ?? null
+  }, [song, cursor.section, cursor.at])
+  const keysOf = (c: Chord, inv?: number) => keysFor(shiftChord(c, song.capo), before, inv)
+  const sound = (c: Chord, frets: number[], t: Tuning, inv?: number) => (atKeys ? hearKeys(keysOf(c, inv)) : hear(frets, t, song.capo))
+  const setPiano = (piano: boolean) => {
+    closeEditor()
+    if (piano) update({ frets: null })
+    edit((s) => ({ ...s, piano: piano || undefined }))
   }
   const setTuning = (id: string) => {
     if (id === tuning.id) return
@@ -172,18 +197,21 @@ function Studio({ songs }: { songs: Song[] }) {
   }
   /** Tuning up to look for chords: every chord on the root you're on, the ones this tuning is good for first. */
   const pickTuning = (id: string) => {
-    if (id === tuning.id) return
+    if (id === 'piano') return setPiano(true)
+    if (atKeys) setPiano(false)
+    else if (id === tuning.id) return
     setTuning(id)
     if (id !== 'standard') update({ mode: 'root' })
   }
   const takeFrom = (c: SongChord) => {
     const known = chordFromId(c.chord)
-    if (known) take(known, c.frets, tuningById(c.tuning) ?? STANDARD)
+    if (known && atKeys) update({ chord: chordId(known), frets: null, inv: c.inv ?? null })
+    else if (known) take(known, c.frets, tuningById(c.tuning) ?? STANDARD)
   }
   const pickUp = (c: Chord, frets?: number[] | null, t = tuning) => {
     take(c, frets, t)
     const f = frets ?? shapesFor(c, t, song, shelf)[0]?.frets
-    if (f) hear(f, t, song.capo)
+    if (f) sound(c, f, t)
   }
 
   const picked = chordAt(song, cursor)
@@ -229,7 +257,12 @@ function Studio({ songs }: { songs: Song[] }) {
     setMode('root')
   }
   const pickShape = (s: FoundShape) => pickUp(s.chord, s.voicing.frets, s.tuning)
+  const turnTo = (inv: number) => {
+    update({ inv })
+    hearKeys(keysOf(chord, inv))
+  }
   const step = (dir: 1 | -1) => {
+    if (atKeys && mode === 'chord') return turnTo((keysOf(chord, place.inv ?? undefined).inv + dir + turnsOf(chord)) % turnsOf(chord))
     const next = stepShape(groups, hand, dir)
     if (next) pickShape(next)
   }
@@ -289,22 +322,24 @@ function Studio({ songs }: { songs: Song[] }) {
 
   // ── What ↵ puts in, and R swaps in: the shape being edited, or the chord in hand ──
   const next: SongChord | null = editing ? (buildSounds ? { chord: buildId, name: build.name, frets: buildFrets, tuning: tuning.id, beats: song.bar } : null) : hand && asSongChord(hand, song.bar)
-  const differs = !!picked && !!next && (picked.chord !== next.chord || picked.name !== next.name || picked.tuning !== next.tuning || picked.frets.join() !== next.frets.join())
+  const differs = !!picked && !!next && atKeys ? picked.chord !== next.chord || (next.inv != null && next.inv !== picked.inv) : !!picked && !!next && (picked.chord !== next.chord || picked.name !== next.name || picked.tuning !== next.tuning || picked.frets.join() !== next.frets.join())
   const replace = () => {
     if (!next || !differs) return
-    const { chord, name, frets, tuning: t } = next
-    edit((s) => changeChord(s, cursor, { chord, name, frets, tuning: t }))
-    hear(frets, tuning, song.capo)
+    const { chord, name, frets, tuning: t, inv } = next
+    // The same chord turned another way keeps its guitar shape.
+    edit((s) => (atKeys && picked?.chord === chord && inv != null ? setInversion(s, cursor, inv) : changeChord(s, cursor, { chord, name, frets, tuning: t, inv })))
+    sound(chordOf(next), frets, tuning, inv)
   }
 
   // ── Keys that work everywhere ──
   useKeys((k, e) => {
     if (k === '?') setDialog('keys')
-    else if (k === 't') setDialog('tuner')
+    else if (k === 't' && !atKeys) setDialog('tuner')
     else if (k === ',') setDialog('settings')
     else if (k === 'h') toggleHear()
     else if (k === 'l') set({ light: !settings.light })
     else if (editing) return false
+    else if (k === 'i') setPiano(!atKeys)
     else if (k === 'v') setMode(mode === 'saved' ? 'root' : 'saved')
     else if (k === 'e') setMode(mode === 'chord' ? 'root' : 'chord')
     else if (e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) pickRoot(stepRoot(listKey, chord, k === 'ArrowDown' ? 1 : -1))
@@ -338,6 +373,12 @@ function Studio({ songs }: { songs: Song[] }) {
           onNew={() => void newSong()}
           onSettings={() => setDialog('settings')}
           onCapo={recapo}
+          onShift={(by) => {
+            edit((s) => transpose(s, by))
+            const now = chordAt(transpose(song, by), cursor)
+            if (now && !editing) takeFrom(now)
+          }}
+          voice={settings.voice}
           onDuplicate={async () => {
             const id = await duplicateSong(song)
             update({ song: id, section: null, at: -1 })
@@ -358,6 +399,8 @@ function Studio({ songs }: { songs: Song[] }) {
         onReplace={replace}
         tuning={tuning}
         onTuning={editing ? retuneBuild : pickTuning}
+        voice={settings.voice}
+        onRecorded={() => void requestPersist()}
         onTuner={() => setDialog('tuner')}
         lefty={lefty}
         recordings={songRecordings}
@@ -402,22 +445,16 @@ function Studio({ songs }: { songs: Song[] }) {
           shelf={shelf}
           chord={chord}
           hand={hand}
-          onType={(c) => {
-            take(c)
-            setMode('chord')
-          }}
           onRoot={pickRoot}
           onShape={pickShape}
           mode={mode}
           onMode={setMode}
           groups={groups}
-          onStep={step}
           tuning={tuning}
           onAdd={addChords}
           onReplace={differs ? replace : null}
           replacing={picked?.name ?? ''}
-          songKey={key}
-          listKey={listKey}
+          listKey={atKeys ? { ...listKey, pc: mod12(listKey.pc + song.capo) } : listKey}
           onEdit={openEditor}
           fav={!!favorite}
           onFav={toggleFav}
@@ -430,11 +467,12 @@ function Studio({ songs }: { songs: Song[] }) {
             if (gone) showToast(`Removed ${pretty(t.suffix)}.`, { label: 'Undo', run: () => void restoreChordType(gone) })
           }}
           lefty={lefty}
+          piano={atKeys ? { up, down: (c) => shiftChord(c, -song.capo), keysOf, onTurn: turnTo } : null}
         />
       )}
 
       {dialog === 'keys' && <Shortcuts onClose={() => setDialog(null)} />}
-      {dialog === 'settings' && <SettingsDialog lefty={lefty} onLefty={(l) => set({ lefty: l })} hear={settings.hear} onHear={(h) => set({ hear: h })} light={settings.light} onLight={(l) => set({ light: l })} onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog lefty={lefty} onLefty={(l) => set({ lefty: l })} hear={settings.hear} onHear={(h) => set({ hear: h })} light={settings.light} onLight={(l) => set({ light: l })} voice={settings.voice} onVoice={(voice) => set({ voice })} onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} />}
       {dialog === 'tuner' && <Tuner tuning={tuning} onTuning={editing ? retuneBuild : pickTuning} onClose={() => setDialog(null)} />}
       <Toasts />
     </div>

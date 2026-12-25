@@ -1,6 +1,6 @@
 # Songwriter
 
-One-page songwriting tool for guitar. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
+One-page songwriting tool for guitar, piano and voice. Live at https://les-champs.github.io/guitar-chords/ (public repo les-champs/guitar-chords). Runs fully in the browser: no server, no account. It must open exactly where the user left off.
 
 ## Who it's for
 
@@ -52,13 +52,16 @@ Vite + React 19 + TypeScript, Dexie (IndexedDB), vitest + fake-indexeddb, oxlint
 One rule everywhere: **click anything to hear it (it's then "in hand"); ↵, or the orange key, puts it in the song.** No modes, no confirm steps. The orange key always says what it will add.
 
 - The **selected chord is the cursor**: the next one goes in after it (`Place.section` + `at`; -1 = before the first). It moves along with every add.
-- **Finding a chord is one path: root → every chord on it, one shape each, four to a row**, in the working tuning. The chord's name (E) opens all its shapes. The owner also had the type buttons (All, maj, m, 7 … More, Bass) removed: don't bring them back. There used to be five tabs (In key, Tuning, All, Favorites, Custom); the owner found them hard to navigate (2026-12-23), so don't bring back tabs, and keep every shape of a chord one key away. The key only orders and dims (`fitsKey`), the tuning only changes the shapes. Saved is a key.
+- **Finding a chord is one path: root → every chord on it, one shape each, four to a row**, in the working tuning. The chord's name (E) opens all its shapes. The owner also had the type buttons (All, maj, m, 7 … More, Bass) removed: don't bring them back. There used to be five tabs (In key, Tuning, All, Favorites, Custom); the owner found them hard to navigate (2026-12-23), so don't bring back tabs, and keep every shape of a chord one key away. The key only orders and dims (`fitsKey`), the tuning only changes the shapes. Saved is a key. The box for typing chords (A) was removed on 2026-12-25: don't bring it back. The usual slash chords (`SLASH` in `src/data/voicings.ts`) are in the lists instead, so browsing must keep reaching them.
 - **Editing a shape** (B, `place.edit`) swaps the right panel for `ShapeEditor` and lays the neck under the sheet. It works on its own copy (`place.build`): ↵ and R use that (`next` in `App`), and closing takes it in hand. Clicking in the song meanwhile only moves the cursor, so a shape you're making is never lost to a click. An unnamed shape can't be in hand, so it waits (`place.left`) until B is pressed on the same chord.
 - One **working tuning** (`settings.tuning`) for shapes, the editor and the tuner. Strings are tuned one by one in the tuner. Picking something kept in another tuning switches to it.
 
 ## Code map
 
 - `src/lib/song.ts`: everything you can do to a song, as pure functions (`insertChords`, `moveChord`, `transpose`, `moveCapo`, `rowsOf` …). New song features start here, with a test.
+- `src/lib/words.ts` + `src/components/Lyrics.tsx`: chords over the words (the owner picked this layout from mockups, 2026-12-25). `chordsOver` says which word each chord is on: worked out from the lengths until one is moved, then kept in `SongChord.over`. `src/components/Paper.tsx`: the printed sheet, a separate layout that only shows when printing.
+- `src/lib/piano.ts` + `src/components/PianoDiagram.tsx`: a song at the piano (`Song.piano`). `songKeys` picks the keys for every chord, `atPiano` gives the song as it sounds.
+- `src/lib/melody.ts` + `src/components/Tune.tsx`: a section's tune (`Section.melody`), worked out from a recording (`tuneIn`), and whether it suits a voice (`settings.voice`, set in `Voice.tsx`). `useRecorder.ts`: recording with the mic.
 - `src/lib/songs.ts`: saving songs (table `songs`), undo and redo, and copying the old notebook in. `oldNotebook.ts` reads the old entries.
 - `src/lib/recordings.ts` + `src/components/Recordings.tsx`: audio files kept with a song (tables `recordings`, the list, and `audio`, the bytes). Where one sits in the song is `Section.takes` (ids, changed with `placeTake`); in no section, it's shown under the sheet. `useFileDrop.ts`: dropping files on the page. `takeDrop.ts`: where a dragged one lands. `useDeck.ts`: playing them, and their keys.
 - `src/lib/finder.ts`: which shapes are on show (`FinderMode`: `chord`, `root`, `saved`) and stepping through them. `src/components/Finder.tsx`: its roots, shape list and tuning menu, used by `ChordPanel`.
@@ -86,7 +89,13 @@ One rule everywhere: **click anything to hear it (it's then "in hand"); ↵, or 
 - **Shape generator scoring** is hand-tuned so chart shapes rank first. Change weights carefully and rerun tests.
 - **Safari layout**: big diagrams (`.stage-diagram`) are absolutely positioned inside their box because Safari sized the SVG wrong. Keep that pattern for any large SVG.
 - **Resume**: where you are lives in localStorage (`place`, read by `readPlace`), the open editor included. Anything new you can be in the middle of must resume too.
-- **Printing** shows only the sheet (`@media print` at the end of `index.css`): hide new controls there.
+- **Printing** shows only `Paper` (`@media print` at the end of `index.css`): what's new in a song has to be added there too.
+- **Chords over the words**: the lyrics stay one plain textarea. The same words lie over it unseen (`.measure`) to find where each one is, so the two must break lines alike: change their font, padding or width together, and check in Safari. Anything that rebuilds a `SongChord` must carry `over` along; a chord moved elsewhere or duplicated drops it. While typing, words are compared with how they were when you started (`Before`), not with the last letter.
+
+- **At the piano, what's shown isn't what's stored**: `SongView` shows `shown` (`atPiano(song)`: capo worked in), but every change is made to `song` itself, so never save anything taken from `shown`. In `App`, `up` goes from the song's chords to what's shown. Chords added there still get a guitar shape.
+- **Tunes** are stored as written, like the chords: the capo is added when they're shown or played. `transpose` and `moveCapo` must move them along.
+- **Finding the notes in a recording**: the numbers in `melody.ts` were chosen on real singing (vocadito, zenodo.org/records/5578807: 40 singers, each written down by two musicians). On 2026-12-25 it matched them 0.77, where the two match each other 0.80 (notes starting within 0.1 s, within 0.6 semitone). The first version was tuned on made-up singing only, passed its tests, and got most of the owner's notes wrong: score any change on real singing, very quiet recordings included.
+- **Recording**: Safari records `audio/mp4`; other browsers may only do webm, whose length the player can't read, so the measured length is kept in `seconds`.
 
 ## Look and feel
 

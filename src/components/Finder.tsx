@@ -7,7 +7,9 @@ import { numeralFor, prettyNumeral, rootsInKey, type Key } from '../lib/theory/k
 import { pretty } from '../lib/theory/notes'
 import { TUNINGS, tuningLabel, tuningTag, type Tuning } from '../lib/theory/tunings'
 import { formatFrets } from '../lib/theory/voicings'
+import type { Keys } from '../lib/piano'
 import { ChordDiagram } from './ChordDiagram'
+import { PianoDiagram } from './PianoDiagram'
 import { Icon, Select } from './ui'
 
 /**
@@ -15,10 +17,10 @@ import { Icon, Select } from './ui'
  */
 
 /** Tunings as a short list: the usual ones, and the one you're in when it's your own. */
-export function TuningSelect({ tuning, onTuning, notes, id }: { tuning: Tuning; onTuning: (id: string) => void; notes?: boolean; id?: string }) {
+export function TuningSelect({ tuning, onTuning, notes, id, piano }: { tuning: Tuning; onTuning: (id: string) => void; notes?: boolean; id?: string; /** Offer the piano too, and whether it's picked. */ piano?: boolean }) {
   const own = !TUNINGS.some((t) => t.id === tuning.id)
   return (
-    <Select id={id} className="tuning" value={tuning.id} onPick={onTuning} aria-label="Tuning">
+    <Select id={id} className="tuning" value={piano ? 'piano' : tuning.id} onPick={onTuning} aria-label="Tuning">
       {TUNINGS.map((t) => (
         <option key={t.id} value={t.id}>
           {t.name}
@@ -26,6 +28,7 @@ export function TuningSelect({ tuning, onTuning, notes, id }: { tuning: Tuning; 
         </option>
       ))}
       {own && <option value={tuning.id}>{pretty(tuningLabel(tuning.notes))}</option>}
+      {piano != null && <option value="piano">Piano</option>}
     </Select>
   )
 }
@@ -72,8 +75,6 @@ export function RootPads({ songKey, chord, onPick, onAdd }: { songKey: Key; chor
 interface ShapesProps {
   groups: ShapeGroup[]
   mode: FinderMode
-  /** Write each shape's chord over it: a mix that isn't saved ones. */
-  named?: boolean
   hand: Hand | null
   lefty: boolean
   onPick: (s: FoundShape) => void
@@ -84,7 +85,7 @@ interface ShapesProps {
 }
 
 /** The shapes on show: click one to hear it and pick it up, double click to put it in the song. */
-export function ShapeList({ groups, mode, named, hand, lefty, onPick, onAdd, onRemove, children }: ShapesProps) {
+export function ShapeList({ groups, mode, hand, lefty, onPick, onAdd, onRemove, children }: ShapesProps) {
   const box = useRef<HTMLDivElement>(null)
   const at = findHand(groups, hand)
   // Keep the shape in hand in view, with its chord's name when it's in the first row.
@@ -113,10 +114,10 @@ export function ShapeList({ groups, mode, named, hand, lefty, onPick, onAdd, onR
           <div className="shape-grid">
             {g.shapes.map((s, i) => {
               const on = at?.[0] === gi && at[1] === i
-              const name = pretty(s.saved || named || mode === 'root' ? foundName(s) : '')
+              const name = pretty(s.saved || mode === 'root' ? foundName(s) : '')
               const tag = s.saved && pretty(tuningTag(s.tuning))
               return (
-                <div key={named ? i : (s.saved?.id ?? s.voicing.frets.join())} className="thumb-box">
+                <div key={s.saved?.id ?? s.voicing.frets.join()} className="thumb-box">
                   <button className={`thumb${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onPick(s)} onDoubleClick={() => onAdd(s)} aria-label={`${name || chordName(s.chord)} ${formatFrets(s.voicing.frets)}`}>
                     {name && (
                       <span className="thumb-name mono" title={name}>
@@ -164,6 +165,32 @@ export function TypeList({ types, nameOf, inUse, onPick, onRemove }: { types: Ch
             </span>
           ))}
       </div>
+    </div>
+  )
+}
+
+interface PianoProps {
+  /** One per chord, or one per way of turning it. */
+  list: { chord: Chord; name: string; keys: Keys; on: boolean; outside?: boolean; onPick: () => void; onAdd: () => void }[]
+}
+
+/** The chords on show at the piano, two to a row. */
+export function PianoList({ list }: PianoProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const at = list.findIndex((x) => x.on)
+  useEffect(() => {
+    if (at <= 1) box.current?.scrollTo({ top: 0 })
+    else box.current?.querySelector('.thumb.on')?.scrollIntoView({ block: 'nearest' })
+  }, [at])
+  return (
+    <div className="shape-list keyed" ref={box}>
+      {list.map((x, i) => (
+        <button key={i} className={`thumb${x.on ? ' on' : ''}${x.outside ? ' out' : ''}`} aria-pressed={x.on} onClick={x.onPick} onDoubleClick={x.onAdd} aria-label={x.name}>
+          <span className="thumb-name mono">{x.name}</span>
+          <PianoDiagram chord={x.chord} keys={x.keys} />
+        </button>
+      ))}
+      {!list.length && <p className="empty">None yet.</p>}
     </div>
   )
 }

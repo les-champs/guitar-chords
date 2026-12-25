@@ -18,6 +18,17 @@ export interface SongChord {
   beats: number
   /** Set while the song is transposed: the chord as you wrote it, and how many semitones it has moved since. Moving back gives exactly this. */
   home?: { chord: string; name: string; frets: number[]; by: number }
+  /** The word of the lyrics it lands on, each time through the section (words.ts), once you've placed them. Absent: worked out from the lengths. */
+  over?: (number | null)[]
+  /** At the piano: which of its notes is lowest in the right hand (piano.ts), when you've picked that. */
+  inv?: number
+}
+
+/** A note of a tune: its pitch as written (the capo raises it), when it starts and how long it lasts, in seconds. */
+export interface MelodyNote {
+  midi: number
+  start: number
+  length: number
 }
 
 /** Verse, chorus … */
@@ -30,6 +41,8 @@ export interface Section {
   lyrics?: string
   /** Recordings that sit in this section, in order (their ids). One in no section belongs to the song as a whole. */
   takes?: number[]
+  /** Its tune, as sung (melody.ts). */
+  melody?: MelodyNote[]
 }
 
 export interface Song {
@@ -44,6 +57,8 @@ export interface Song {
   tempo: number
   /** Raises everything you hear; the shapes and their names stay as they are. */
   capo: number
+  /** Shown and played as a piano part; the guitar shapes are kept. */
+  piano?: boolean
   note: string
   createdAt: number
   /** The list shows the last edited first. */
